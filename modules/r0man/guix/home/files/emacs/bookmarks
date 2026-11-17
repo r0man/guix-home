@@ -39,6 +39,14 @@
   (gascity-args)
   (gascity-filters)
   (handler . gascity-bookmark-jump))
+ ("Guix City - Gascity Dashboard"
+  (filename . "/home/roman/guix-city/")
+  (location . "/home/roman/guix-city/")
+  (gascity-view . dashboard)
+  (gascity-city-root . t)
+  (gascity-args)
+  (gascity-filters)
+  (handler . gascity-bookmark-jump)) 
  ("Burning Swell - Root Home (Dired)"
   (filename . "/ssh:root@burningswell.com:~/"))
  ("Bombaclaat - Root Home"
