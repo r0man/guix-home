@@ -79,7 +79,6 @@
         cmake
         coreutils
         file
-        forgejo-cli
         gascity
         gcc-toolchain
         glibc-locales
