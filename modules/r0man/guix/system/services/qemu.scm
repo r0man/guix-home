@@ -7,9 +7,9 @@
 (define %qemu-service-aarch64
   (service qemu-binfmt-service-type
            (qemu-binfmt-configuration
-            (platforms (lookup-qemu-platforms "x86_64")))))
+            (platforms (lookup-qemu-platforms "x86_64" "riscv64")))))
 
 (define %qemu-service-x86-64
   (service qemu-binfmt-service-type
            (qemu-binfmt-configuration
-            (platforms (lookup-qemu-platforms "aarch64")))))
+            (platforms (lookup-qemu-platforms "aarch64" "riscv64")))))
