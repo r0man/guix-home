@@ -217,7 +217,10 @@
       (extra-configuration-files
        (list `("iwd.conf"
                ,(plain-file "nm-iwd.conf"
-                            "[device]\nwifi.backend=iwd\n"))))))
+                            "[device]\nwifi.backend=iwd\n"))
+             `("dns.conf"
+               ,(plain-file "nm-dns.conf"
+                            "[main]\nrc-manager=file\n"))))))
     (guix-service-type
      config =>
      (guix-configuration
