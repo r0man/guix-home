@@ -1,5 +1,7 @@
 (define-module (r0man guix home services rofi)
   #:use-module (gnu home services)
+  #:use-module (gnu packages freedesktop)
+  #:use-module (gnu packages password-utils)
   #:use-module (gnu packages xdisorg)
   #:use-module (gnu services)
   #:use-module (guix gexp)
@@ -26,7 +28,7 @@
                                    "rofi-nord-theme.rasi"))
               (description "Path to rofi theme file."))
   (packages home-rofi-packages
-            (default (list rofi))
+            (default (list rofi rofi-pass wl-clipboard wtype))
             (description "List of rofi-related packages to install.")))
 
 (define (home-rofi-files config)

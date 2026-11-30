@@ -258,6 +258,7 @@
     bind = $mainMod, K, killactive,
     bind = $mainMod, M, exit,
     bind = $mainMod, P, pseudo, # dwindle
+    bind = $mainMod CTRL, P, exec, env ROFI_PASS_BACKEND=wtype ROFI_PASS_CLIPBOARD_BACKEND=wl-clipboard rofi-pass
     bind = $mainMod, return, exec, $terminal
     bind = $mainMod, V, togglefloating,
     bind = $mainMod, space, exec, $menu

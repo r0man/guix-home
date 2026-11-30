@@ -99,6 +99,7 @@ binds {
     Mod+E { spawn "container-emacs"; }
     Mod+B { spawn "librewolf"; }
     Mod+D { spawn "fuzzel"; }
+    Mod+Ctrl+P { spawn "env" "ROFI_PASS_BACKEND=wtype" "ROFI_PASS_CLIPBOARD_BACKEND=wl-clipboard" "rofi-pass"; }
     Super+Alt+L { spawn "swaylock"; }
 
     // Overview
