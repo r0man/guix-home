@@ -41,10 +41,13 @@
   #:use-module (r0man guix home environments m1)
   #:use-module (r0man guix services github-actions)
   #:use-module (r0man guix packages display-managers)
+  #:use-module (r0man guix secrets)
   #:use-module (r0man guix system desktop)
   #:use-module (r0man guix system services keyboard)
   #:use-module (r0man guix system services qemu)
   #:use-module (r0man guix system services xorg)
+  #:use-module (sops secrets)
+  #:use-module (sops services sops)
   #:use-module (srfi srfi-1))
 
 (define %bootloader
@@ -57,7 +60,8 @@
   (list asahi-channel
         guix-channel
         nonguix-channel
-        r0man-guix-channel))
+        r0man-guix-channel
+        sops-guix-channel))
 
 (define %home-service
   (service guix-home-service-type `(("roman" ,m1-home-environment))))
@@ -132,9 +136,23 @@
                           ,(plain-file "asahi.conf" "options asahi debug_flags=1")))))
 
 ;; Two CI runners for the burningswell org (labels burningswell + ci, no
-;; deploy label).  The mint one-shot reads the fine-grained PAT from
-;; /etc/github-runner-pat-bs (root, 0600), which needs the org permission
-;; "Self-hosted runners: read and write".
+;; deploy label).  The mint one-shot reads the fine-grained PAT, which
+;; needs the org permission "Self-hosted runners: read and write".  The
+;; PAT is decrypted by SOPS with the host age key in
+;; /root/.config/sops/age/keys.txt.
+(define %github-runner-pat
+  (sops-secret
+   (key '("github" "runner-pat"))
+   (file m1-secrets-file)
+   (user "root")
+   (group "root")
+   (permissions #o400)))
+
+(define %sops-secrets
+  (service sops-secrets-service-type
+           (sops-service-configuration
+            (secrets (list %github-runner-pat)))))
+
 (define %github-actions-runner
   (service github-actions-runner-service-type
            (list
@@ -154,7 +172,8 @@
   (service github-actions-runner-token-mint-service-type
            (github-actions-runner-token-configuration
             (url "https://github.com/burningswell")
-            (pat-file "/etc/github-runner-pat-bs")
+            (pat-file (sops-secret->secret-file %github-runner-pat))
+            (requirements '(sops-secrets))
             (runner-config-files
              (github-actions-runner-config-files
               (service-value %github-actions-runner))))))
@@ -177,6 +196,7 @@
 
 (define %services
   (modify-services (cons* (service iwd-service-type)
+                          %sops-secrets
                           %github-actions-runner-token-mint
                           %github-actions-runner
                           (service alsa-service-type)

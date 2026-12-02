@@ -122,6 +122,7 @@ NOCOMP_SOURCES = \
   modules/r0man/guix/home/files/xinitrc \
   modules/r0man/guix/home/files/xprofile \
   modules/r0man/guix/home/files/xsession \
+  modules/r0man/guix/secrets/m1.yaml \
   modules/r0man/guix/secrets/roman.yaml \
   modules/r0man/guix/system/keys/asahi-guix.pub \
   modules/r0man/guix/system/keys/nonguix.pub

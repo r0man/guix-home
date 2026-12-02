@@ -9,8 +9,11 @@
 ;;;
 ;;;   guix system vm -L modules modules/r0man/guix/system/m1-runner-vm.scm
 ;;;
-;;; In the VM, as root: create /etc/github-runner-pat-bs (0600), then
+;;; In the VM, as root: put an age key that is a recipient of
+;;; modules/r0man/guix/secrets/m1.yaml (see .sops.yaml) into
+;;; /root/.config/sops/age/keys.txt (0600), then
 ;;;
+;;;   herd restart sops-secrets
 ;;;   herd start github-actions-runner-token
 ;;;   herd start github-actions-runner-ci-1
 ;;;   herd start github-actions-runner-ci-2
