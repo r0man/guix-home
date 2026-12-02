@@ -264,10 +264,12 @@ The services of @code{m1-operating-system} are those of
 
 @table @asis
 @item Apple Silicon support
-@code{asahi-firmware-service-type}, @code{asahi-substitutes-service-type}
-and @code{speakersafetyd-service-type} come from the Asahi Guix channel,
+@code{asahi-firmware-service-type} and
+@code{asahi-substitutes-service-type} come from the Asahi Guix channel,
 as do udev rules for the display and keyboard backlights and for MTD
-device names.  The kernel modules @code{asahi}, @code{appledrm} and
+device names.  @code{speakersafetyd-service-type}, from Guix, runs the
+daemon that protects the built-in speakers (@pxref{Sound Services,,,
+guix, GNU Guix Reference Manual}).  The kernel modules @code{asahi}, @code{appledrm} and
 @code{xt_comment} are loaded at boot with
 @code{kernel-module-loader-service-type}, and
 @file{/etc/modprobe.d/asahi.conf} sets @code{debug_flags=1} for the

@@ -117,6 +117,9 @@ everything that is worth building (@pxref{Build Manifest}), and
 @cindex module conventions
 @cindex conventions, for home modules
 @cindex patterns, of home modules
+@cindex service type, convention
+@cindex preset, convention
+@cindex service list, convention
 
 A module that contributes to a home environment follows one of three
 conventions.  Knowing which one a module follows tells you how to use
@@ -124,7 +127,6 @@ what it exports.
 
 @table @asis
 @item Service type with a configuration record
-@cindex service type, convention
 This is the shape of the modules in @file{home/services/}.  A module
 @code{(r0man guix home services @var{name})} exports a service type,
 @code{home-@var{name}-service-type}, and a record type,
@@ -150,7 +152,6 @@ of, or in addition to, a service type; the sections that describe them
 say so (@pxref{Home Services}).
 
 @item Preset
-@cindex preset, convention
 The modules directly in @file{home/} do not define service types.  Most
 of them export a @dfn{preset}: a configuration value for a service type
 that Guix already provides, usually named
@@ -166,7 +167,6 @@ Since presets are ordinary records, you can also inherit from them to
 change a field.
 
 @item Service list or procedure returning one
-@cindex service list, convention
 Where one feature needs several services, a module exports a list of
 services, such as @code{home-tmux-services}, or a procedure that returns
 such a list, such as @code{make-home-dbus-services}.  You splice the

@@ -30,7 +30,11 @@ r0man_guix_home_TEXINFOS = \
   fdl-1.3.texi \
   manual.css
 
-EXTRA_DIST = $(r0man_guix_home_TEXINFOS)
+## `htmlxref.cnf' tells makeinfo where the Guix manual is on the Web.
+## makeinfo reads it from the directory it runs in, so it takes effect
+## in a build in the source tree, which is what the Pages workflow does;
+## an out-of-tree build falls back to the locations Texinfo knows.
+EXTRA_DIST = $(r0man_guix_home_TEXINFOS) htmlxref.cnf
 
 ## Inline the stylesheet into every HTML page, so the split HTML tree is
 ## self-contained.  Automake passes these flags to `$(MAKEINFO) --html'

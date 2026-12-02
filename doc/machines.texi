@@ -41,7 +41,18 @@ needs to start a third-party operating system: a small APFS container
 and an EFI system partition that holds the m1n1 boot loader in
 @file{m1n1/boot.bin} and the vendor firmware in @file{vendorfw/}.
 
-Unless stated otherwise, the commands are run as @code{root}.
+Unless stated otherwise, the commands are run as @code{root}.  The disk
+can be prepared from any Linux system that runs on the machine: an
+existing Asahi Linux installation, or the system booted from the USB
+stick (@pxref{Apple Silicon Installation Image}).
+
+@quotation Warning
+The device names in this section---@file{/dev/nvme0n1p9} for the Linux
+partition, @file{/dev/nvme0n1p7} for the EFI system partition,
+@file{/dev/sda} for the USB stick---are examples taken from one machine.
+Partition numbers differ from one installation to the next.  Substitute
+your own in every command.
+@end quotation
 
 @menu
 * Apple Silicon Disk Layout::   Partitions, encryption and volumes.
@@ -108,6 +119,12 @@ The partition that holds Guix System, created in free space with the
 @samp{Linux filesystem} type.
 @end table
 
+@quotation Warning
+The next command erases the partition it is given.  Make sure that
+@file{/dev/nvme0n1p9} is the partition you created for Guix System, and
+not one of the Apple partitions or an existing installation.
+@end quotation
+
 Create the LUKS container in the Linux partition, and choose its
 passphrase.  The container uses the LUKS1 format, which GRUB can unlock:
 
@@ -138,7 +155,8 @@ lvcreate --size 34G bombaclaat --name swap
 lvcreate -l 100%FREE bombaclaat --name root
 @end example
 
-Finally, create the root file system and the swap space:
+Finally, create the root file system and the swap space.  This erases
+the two logical volumes:
 
 @example
 mkfs.ext4 -L root /dev/bombaclaat/root
@@ -182,8 +200,16 @@ The @option{--unsafe-channel-evaluation} option is needed because
 @file{channels.scm} is a Guile module and not a plain list of channels
 (@pxref{Pulling the Channels}).
 
-The command prints the file name of the image in the store.  Write it to
-the USB stick, here @file{/dev/sda}:
+The command prints the file name of the image in the store.
+
+@quotation Warning
+@command{dd} overwrites the device named by @code{of} without asking.
+@file{/dev/sda} is an example; on a machine with SATA or other USB
+disks it may well be one of those.  Find the name of the stick with
+@command{lsblk} or @command{fdisk -l} first.
+@end quotation
+
+Write the image to the USB stick, here @file{/dev/sda}:
 
 @example
 sudo dd if=/gnu/store/@dots{}-disk-image of=/dev/sda \
@@ -382,6 +408,12 @@ below, @var{file} stands for the file that contains it and
 @subsection Burningswell Disk Setup
 @cindex disk layout, Burningswell server
 
+@quotation Warning
+The commands in this section erase both disks, @file{/dev/sda} and
+@file{/dev/sdb}, completely.  The device names are those of this
+server; check yours with @command{fdisk -l} before you run anything.
+@end quotation
+
 Boot the rescue system and log in as @code{root}.  Give both disks the
 same layout: a GPT partition table, a small BIOS boot partition for
 GRUB, and a partition that takes the rest of the disk and is flagged as
@@ -471,7 +503,8 @@ cat /proc/mdstat
 @end example
 
 When a partition has been a member of an array before, erase the old
-RAID metadata, or @command{mdadm --create} finds it again:
+RAID metadata, or @command{mdadm --create} finds it again.  This makes
+the data of the old array inaccessible:
 
 @example
 mdadm --misc --zero-superblock /dev/sda2

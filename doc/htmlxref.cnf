@@ -1,0 +1,12 @@
+# htmlxref.cnf --- where cross-references to other manuals lead in the
+# HTML version of the r0man Guix Home Reference Manual.
+#
+# makeinfo reads this file from the directory it runs in, before its
+# own htmlxref.cnf, whose entry for the Guix manual is out of date in
+# some Texinfo releases: it then points every cross-reference at a URL
+# that redirects to the front page of the manual instead of the node.
+
+GUIX = https://guix.gnu.org/manual/devel/en
+
+guix		mono	${GUIX}/guix.html
+guix		node	${GUIX}/html_node/

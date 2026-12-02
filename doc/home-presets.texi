@@ -114,9 +114,9 @@ The other fields keep their default values.
 The list of packages that the startup files above expect to find in the
 profile.  It currently contains @code{vivid}, which
 @file{bash_profile} uses to generate @env{LS_COLORS}; when
-@command{vivid} is missing, that step is skipped.  The list is also part
-of @code{packages-base} (@pxref{Package Lists}), so you only need it
-when you do not use that list.
+@command{vivid} is missing, that step is skipped.  @code{vivid} is also
+part of @code{packages-base} (@pxref{Package Lists}), so you only need
+this list when you do not use that one.
 @end defvar
 
 To add your own aliases or snippets on top of the preset, extend the
@@ -161,8 +161,10 @@ recorded in that module.
 @end defvar
 
 The list contains neither this channel, @code{r0man-home}, nor
-@code{sops-guix}.  If you want @command{guix pull} to fetch them as
-well, add them to the value:
+@code{sops-guix}.  The @code{m1} home environment imports modules of
+sops-guix, however (@pxref{Secret Home Services}); a Guix pulled from
+these four channels alone cannot build it.  To make @command{guix pull}
+fetch both as well, add them to the value:
 
 @lisp
 (use-modules (r0man guix channels))
@@ -203,7 +205,7 @@ it off.
 The home environments of this channel do not use this module; they
 instantiate @code{home-dbus-service-type} directly.
 
-@deffn {Procedure} make-home-dbus-services [@var{config}]
+@deffn {Procedure} make-home-dbus-services [config]
 Return a list of services for @var{config}, a
 @code{home-desktop-custom-configuration} record that defaults to
 @code{(home-desktop-custom-configuration)}.  The list contains one
@@ -660,7 +662,8 @@ The @code{(r0man guix home xdg)} module provides a
 @code{home-xdg-mime-applications-configuration} for
 @code{home-xdg-mime-applications-service-type}, from the @code{(gnu
 home services xdg)} module of Guix (@pxref{XDG Home Services,,, guix,
-GNU Guix Reference Manual}).  That service writes the
+GNU Guix Reference Manual}, for the other services of that module).
+That service writes the
 @file{mimeapps.list} file, which tells desktop programs which
 application opens which kind of file or link, and creates additional
 desktop entries.

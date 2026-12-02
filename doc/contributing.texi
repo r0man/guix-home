@@ -92,9 +92,10 @@ that the variable reaches the shell.
 @cindex @command{pre-inst-env}
 The @command{configure} script generates @file{pre-inst-env}, a wrapper
 that runs a command in the environment of the build tree.  It puts the
-compiled and source modules of the checkout, followed by the directories
-in @env{R0MAN_EXTRA_LOAD_PATH}, on @env{GUILE_LOAD_PATH},
-@env{GUILE_LOAD_COMPILED_PATH} and @env{GUIX_PACKAGE_PATH}.  The build
+modules of the checkout, followed by the directories in
+@env{R0MAN_EXTRA_LOAD_PATH}, at the front of @env{GUILE_LOAD_PATH} and
+@env{GUIX_PACKAGE_PATH}, and the compiled modules of the build tree at
+the front of @env{GUILE_LOAD_COMPILED_PATH}.  The build
 and the test suite use it; you can use it as well, for instance to try a
 module in a REPL:
 
@@ -502,6 +503,13 @@ top-level menu and the indices, and it includes one file per chapter,
 such as @file{home-services.texi} or @file{contributing.texi}.
 @file{doc/Makefile.am} lists all of them, as well as the stylesheet
 @file{manual.css}, which is inlined into every HTML page.
+
+@cindex @file{htmlxref.cnf}
+The file @file{doc/htmlxref.cnf} tells @command{makeinfo} where the GNU
+Guix Reference Manual is on the Web, so that the cross-references to it
+in the HTML version lead to the right page.  @command{makeinfo} reads
+the file from the directory it runs in, which is @file{doc/} when you
+build in the source tree.
 
 The manual is built along with the modules by @command{make}.  To build
 only the manual, after @command{./configure}

@@ -633,8 +633,7 @@ The Emacs bookmarks file.
 Two Bash scripts.  @command{container-run} runs a command in a
 @command{guix shell --container} that uses the profile and dotfiles of
 the home environment linked at @file{~/.guix-container-home}
-(@pxref{Container Home Service}); it shares @file{~/workspace} and a few
-other directories with the host.  @command{container-emacs} is a thin
+(@pxref{Container Home Service}, for what it shares with the host).  @command{container-emacs} is a thin
 wrapper that runs Emacs that way; @command{container-emacs --help}
 lists its options.  Both scripts are installed regardless of the
 configuration.

@@ -146,7 +146,7 @@ guix home -L modules container \
 
 @noindent
 Any of the environments can be run this way; the @code{container}
-environment is simply the one that was designed for it
+environment is the one that was designed for it
 (@pxref{Container Home Environment}).
 
 @quotation Note

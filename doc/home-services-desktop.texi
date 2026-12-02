@@ -204,8 +204,8 @@ running a terminal, @kbd{Mod+D} opens the @command{fuzzel} launcher,
 @kbd{Mod+B} opens LibreWolf, @kbd{Mod+Q} closes the window and
 @kbd{Mod+O} toggles the overview.  @kbd{Mod} with the arrow keys or
 with @kbd{H}, @kbd{J}, @kbd{K} and @kbd{L} moves the focus; adding
-@kbd{Control} moves the column or window and adding @kbd{Alt} moves to
-another monitor.  @kbd{Mod+U} and @kbd{Mod+I} switch workspaces, as do
+@kbd{Control} moves the column or window, and adding @kbd{Alt} moves
+the focus to another monitor.  @kbd{Mod+U} and @kbd{Mod+I} switch workspaces, as do
 @kbd{Mod+1} to @kbd{Mod+0}.  @kbd{Super+Alt+L} locks the screen with
 @command{swaylock} and @kbd{Mod+Shift+Q} quits niri.
 @kbd{Mod+Shift+/} shows all the bindings.
@@ -217,8 +217,8 @@ battery, Bluetooth, audio, network and clocks for three time zones on
 the right.
 
 The following example is what the @code{m1} home environment uses: a
-machine-specific file that includes the common one and then sets the
-scale of the built-in display.
+machine-specific file that includes the common one, then selects the
+render device and sets the scale of the built-in display.
 
 @lisp
 (service home-niri-service-type
@@ -1256,14 +1256,24 @@ point @command{guix shell} at the profile.  The @command{container-run}
 script, which the Emacs service installs in @file{~/bin} together with
 @command{container-emacs} (@pxref{Emacs Home Service}), does exactly
 that.  It runs a command in a container that uses
-@file{~/.guix-container-home/profile} as its profile, exposes the
+@file{~/.guix-container-home/profile} as its profile and exposes the
 container home as @file{~/.guix-home} and its dot files in the home
-directory, and shares @file{~/workspace} with the host:
+directory:
 
 @example
 container-run bash
 container-run emacs -nw
 @end example
+
+@quotation Warning
+The container is a convenience, not a sandbox.  @command{container-run}
+gives it network access and shares the following with the host,
+writable: @file{~/workspace}, @file{~/.config}, @file{~/.ssh},
+@file{~/.claude}, @file{~/.gitconfig}, the build caches @file{~/.m2},
+@file{~/.lein} and @file{~/.gitlibs}, and your runtime directory,
+@file{/run/user/@var{uid}}.  The sockets of the SSH and GnuPG agents and
+of the Guix daemon are visible in it as well.
+@end quotation
 
 To enable the service, add it to the @code{services} field of your
 @code{home-environment}:
@@ -1271,6 +1281,11 @@ To enable the service, add it to the @code{services} field of your
 @lisp
 (service home-container-home-service-type)
 @end lisp
+
+None of the home environments of this channel does so
+(@pxref{Home Environments}); without the service,
+@command{container-run} stops with an error because
+@file{~/.guix-container-home} does not exist.
 
 @quotation Note
 The container home is part of your home generation.  It is rebuilt

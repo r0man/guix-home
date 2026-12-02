@@ -399,10 +399,12 @@ GNU Guix Reference Manual}).
 The list of services that sets up tmux.  @xref{Tmux Preset}.
 @end table
 
-This environment is not related to
-@code{home-container-home-service-type}, a service that builds a home
-environment and links it at @file{~/.guix-container-home}
-(@pxref{Container Home Service}).
+This is also the environment that
+@code{home-container-home-service-type} builds and links at
+@file{~/.guix-container-home}, for use by the @command{container-run}
+script (@pxref{Container Home Service}).  None of the three
+environments instantiates that service; add it yourself if you want the
+link.
 
 @node Deriving a Home Environment
 @section Deriving a Home Environment
