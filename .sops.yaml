@@ -1,0 +1,15 @@
+keys:
+  - &roman_m1 age1f39jwyrjsvc0ehttfh2ctg78hta2eycfx4v62hh7ew9l94enfvfqle6nzh
+  - &host_m1 age123qsue5ky8xuxa53tzusmjsxs88rfnuh3wa7hctfmz8d4tfs34vsyre9em
+
+creation_rules:
+  # Home secrets, decrypted by the user key.
+  - path_regex: secrets/roman\.yaml$
+    key_groups:
+      - age: [*roman_m1]
+
+  # System secrets for m1, decrypted at boot by the host key.  The user
+  # key is a recipient so the file can be edited with `sops`.
+  - path_regex: secrets/m1\.yaml$
+    key_groups:
+      - age: [*roman_m1, *host_m1]

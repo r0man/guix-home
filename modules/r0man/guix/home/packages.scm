@@ -20,6 +20,7 @@
   #:use-module (gnu packages gimp)
   #:use-module (gnu packages glib)
   #:use-module (gnu packages gnupg)
+  #:use-module (gnu packages golang-crypto)
   #:use-module (gnu packages graphviz)
   #:use-module (gnu packages gtk)
   #:use-module (gnu packages guile-xyz)
@@ -72,6 +73,7 @@
 
 (define packages-base
   (list `(,isc-bind "utils")
+        age
         autoconf
         automake
         beads
@@ -116,6 +118,7 @@
         sed
         sendgmail
         shared-mime-info
+        sops
         sqlite
         strace
         texi2html

@@ -38,6 +38,7 @@
   #:use-module (r0man guix home packages)
   #:use-module (r0man guix home pm)
   #:use-module (r0man guix home services rofi)
+  #:use-module (r0man guix home services sops)
   #:use-module (r0man guix home ssh)
   #:use-module (r0man guix home services stumpwm)
   #:use-module (r0man guix home services sway)
@@ -45,6 +46,7 @@
   #:use-module (r0man guix home services waybar)
   #:use-module (r0man guix home services wofi)
   #:use-module (r0man guix home xdg)
+  #:use-module (sops home services sops)
   #:use-module (r0man guix home services x11))
 
 (define services
@@ -86,6 +88,8 @@
         (service home-pipewire-service-type)
         (service home-playerctl-service-type)
         (service home-rofi-service-type)
+        (service home-sops-secrets-service-type
+                 home-sops-default-configuration)
         (service home-ssh-agent-service-type)
         (service home-stumpwm-service-type)
         (service home-sway-service-type)

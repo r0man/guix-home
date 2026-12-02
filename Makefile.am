@@ -122,6 +122,7 @@ NOCOMP_SOURCES = \
   modules/r0man/guix/home/files/xinitrc \
   modules/r0man/guix/home/files/xprofile \
   modules/r0man/guix/home/files/xsession \
+  modules/r0man/guix/secrets/roman.yaml \
   modules/r0man/guix/system/keys/asahi-guix.pub \
   modules/r0man/guix/system/keys/nonguix.pub
 
@@ -164,6 +165,7 @@ SOURCES = \
   modules/r0man/guix/home/services/nix.scm \
   modules/r0man/guix/home/services/pi.scm \
   modules/r0man/guix/home/services/rofi.scm \
+  modules/r0man/guix/home/services/sops.scm \
   modules/r0man/guix/home/services/stumpwm.scm \
   modules/r0man/guix/home/services/sway.scm \
   modules/r0man/guix/home/services/waybar.scm \
@@ -173,6 +175,7 @@ SOURCES = \
   modules/r0man/guix/home/ssh.scm \
   modules/r0man/guix/home/tmux.scm \
   modules/r0man/guix/home/xdg.scm \
+  modules/r0man/guix/secrets.scm \
   modules/r0man/guix/system/base.scm \
   modules/r0man/guix/system/desktop.scm \
   modules/r0man/guix/system/m1-test.scm \

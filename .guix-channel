@@ -30,4 +30,13 @@
     (channel-introduction
      (version 0)
      (commit "8eb7a76af9b51b80f5c01f18639e6360833fc377")
-     (signer "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199"))))))
+     (signer "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199"))))
+  (channel
+   (name sops-guix)
+   (url "https://github.com/fishinthecalculator/sops-guix.git")
+   (branch "main")
+   (introduction
+    (channel-introduction
+     (version 0)
+     (commit "0bbaf1fdd25266c7df790f65640aaa01e6d2dbc9")
+     (signer "8D10 60B9 6BB8 292E 829B  7249 AED4 1CC1 93B7 01E2"))))))

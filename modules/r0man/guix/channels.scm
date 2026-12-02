@@ -68,11 +68,23 @@
      (openpgp-fingerprint
       "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199")))))
 
+(define-public sops-guix-channel
+  (channel
+   (name 'sops-guix)
+   (url "https://github.com/fishinthecalculator/sops-guix.git")
+   (branch "main")
+   (introduction
+    (make-channel-introduction
+     "0bbaf1fdd25266c7df790f65640aaa01e6d2dbc9"
+     (openpgp-fingerprint
+      "8D10 60B9 6BB8 292E 829B  7249 AED4 1CC1 93B7 01E2")))))
+
 (define-public channels
   (list asahi-channel
         guix-channel
         nonguix-channel
         r0man-guix-channel
-        r0man-guix-home))
+        r0man-guix-home
+        sops-guix-channel))
 
 channels
