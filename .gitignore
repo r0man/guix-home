@@ -22,13 +22,41 @@ autom4te.cache/
 build-aux/compile
 build-aux/depcomp
 build-aux/install-sh
+build-aux/mdate-sh
 build-aux/missing
+build-aux/texinfo.tex
 config.log
 config.status
 configure
 configure~
 pre-inst-env
 stamp-h1
+
+# Generated manual (doc/Makefile and doc/Makefile.in are covered above)
+doc/*.info
+doc/*.info-[0-9]*
+doc/*.html/
+doc/*.pdf
+doc/*.dvi
+doc/*.ps
+doc/version.texi
+doc/stamp-vti
+doc/.dirstamp
+doc/*.aux
+doc/*.cp
+doc/*.cps
+doc/*.fn
+doc/*.fns
+doc/*.ky
+doc/*.kys
+doc/*.pg
+doc/*.pgs
+doc/*.toc
+doc/*.tp
+doc/*.tps
+doc/*.vr
+doc/*.vrs
+doc/*.t2d/
 
 # Compiled Guile object files
 *.go

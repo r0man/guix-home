@@ -1,0 +1,1532 @@
+@node Home Services
+@chapter Home Services
+@cindex home services
+@cindex service types, for home environments
+
+This chapter documents the home service types that the channel defines
+in the @code{(r0man guix home services @dots{})} modules.  They are
+ordinary Guix Home services (@pxref{Home Services,,, guix, GNU Guix
+Reference Manual}): you list them in the @code{services} field of a
+@code{home-environment} record, next to the services that Guix itself
+provides, and @command{guix home reconfigure} does the rest
+(@pxref{Invoking guix home,,, guix, GNU Guix Reference Manual}).
+
+@cindex configuration record, of a home service
+Almost all of these services have the same shape.  Each module exports
+two things: a @dfn{service type}, named
+@code{home-@var{name}-service-type}, and a @dfn{configuration record},
+named @code{home-@var{name}-configuration}, which is the value of the
+service.  The record usually has:
+
+@itemize
+@item
+a @code{packages} field, a list of packages that the service adds to
+your profile by extending @code{home-profile-service-type};
+
+@item
+one or more @dfn{file fields}, which hold file-like objects
+(@pxref{G-Expressions, file-like objects,, guix, GNU Guix Reference
+Manual}) that the service links into your home directory by extending
+@code{home-files-service-type};
+
+@item
+for the services that generate a configuration file themselves, a few
+plain fields---strings, numbers, booleans---whose values end up in
+that file.
+@end itemize
+
+Some services go further and extend @code{home-bash-service-type} to
+add snippets to @file{~/.bashrc},
+@code{home-environment-variables-service-type} to set environment
+variables, or @code{home-activation-service-type} to run code when the
+home environment is activated.  The section of each service says
+exactly which service types it extends and which files it creates.
+@xref{Essential Home Services,,, guix, GNU Guix Reference Manual}, for
+a description of these underlying service types.
+
+@quotation Note
+Services that extend @code{home-bash-service-type}---currently
+@code{home-fzf-service-type} and @code{home-emacs-service-type}---require
+a @code{home-bash-service-type} service in the same home environment;
+without one, Guix fails with an error such as @samp{no target of type
+'home-bash' for service 'home-fzf'}.  @xref{Shells Home Services,,,
+guix, GNU Guix Reference Manual}.
+@end quotation
+
+@cindex instantiating a home service
+Every service type has a default value, so the shortest way to use a
+service is to instantiate it without a configuration:
+
+@lisp
+(use-modules (gnu home)
+             (gnu services)
+             (r0man guix home services btop)
+             (r0man guix home services guile))
+
+(home-environment
+  (services
+   (list (service home-btop-service-type)
+         (service home-guile-service-type))))
+@end lisp
+
+@cindex customizing a home service
+To change something, pass a configuration record as the second argument
+of @code{service} and set only the fields you care about; the others
+keep their defaults:
+
+@lisp
+(service home-btop-service-type
+         (home-btop-configuration
+          (color-theme "gruvbox_dark")
+          (rounded-corners? #t)))
+@end lisp
+
+@cindex overriding a configuration file
+@cindex @code{local-file}, overriding file fields
+The default value of a file field is a file that ships with the channel,
+under @file{modules/r0man/guix/home/files/}.  To use your own file
+instead, set the field to any file-like object.  The two most convenient
+ones are @code{local-file}, which refers to a file next to your
+configuration, and @code{plain-file}, which takes the contents inline:
+
+@lisp
+(use-modules (guix gexp)
+             (r0man guix home services common-lisp)
+             (r0man guix home services nix))
+
+(list (service home-common-lisp-service-type
+               (home-common-lisp-configuration
+                (sbclrc-file (local-file "files/sbclrc"))))
+      (service home-nix-service-type
+               (home-nix-configuration
+                (config-file
+                 (plain-file "nix.conf"
+                             "experimental-features = nix-command\n")))))
+@end lisp
+
+@noindent
+A relative file name given to @code{local-file} as a literal string is
+looked up relative to the source file in which it appears, not relative
+to the channel.
+
+There are three things to keep in mind when you customize these
+services:
+
+@itemize
+@item
+Setting a field replaces its default value as a whole.  The modules
+export the configuration record constructors but neither the field
+accessors nor the default package lists, so you cannot write ``the
+default packages plus one''.  To add a package next to those of a
+service, extend @code{home-profile-service-type} yourself:
+
+@lisp
+(simple-service 'extra-guile-packages
+                home-profile-service-type
+                (list guile-hall))
+@end lisp
+
+@item
+Files deployed through @code{home-files-service-type} are symbolic links
+into the read-only store.  The program they configure cannot modify
+them; to change such a file, change your home configuration and
+reconfigure.  The coding agent services work around this for settings
+files that the agents must be able to write (@pxref{Agent Tools}).
+
+@item
+The defaults are those of the channel's author.  Most are harmless, but
+some are personal---the Git identity and signing key in particular
+(@pxref{Git Home Service}).  Check the defaults documented here before
+you rely on them.
+@end itemize
+
+The home environments of the channel show these services in use
+(@pxref{Home Environments}), and so do the ready-made configurations for
+services that come from Guix itself (@pxref{Home Configuration
+Presets}).
+
+@menu
+* Shell and Tool Home Services::  Btop, environment variables, fzf and Nix.
+* Version Control Home Services::  Git.
+* Emacs Home Service::          Emacs and its literate configuration.
+* Programming Language Home Services::  Clojure, Common Lisp and Guile.
+* Coding Agent Home Services::  Claude Code, ECA and Pi.
+* Wayland Home Services::       Hyprland, niri, Sway, Waybar, Wofi, Rofi and i3status.
+* Desktop Application Home Services::  Ghostty, playerctl and LibreWolf.
+* X11 Home Services::           StumpWM and X11 session files.
+* Mail Home Services::          Mbsync.
+* Secret Home Services::        Reading secrets provisioned by SOPS.
+* Container Home Service::      Running a home environment in a container.
+@end menu
+
+@c *********************************************************************
+@node Shell and Tool Home Services
+@section Shell and Tool Home Services
+@cindex shell and tool home services
+@cindex command-line tools, home services
+
+The services in this section set up the command-line environment: a
+system monitor, the environment variables of the login shell, a fuzzy
+finder integrated with Bash, and the configuration of the Nix package
+manager.
+
+@menu
+* Btop Home Service::           The btop system monitor.
+* Environment Home Service::    Environment variables of the login shell.
+* Fzf Home Service::            The fzf fuzzy finder and its Bash integration.
+* Nix Home Service::            Configuration file of the Nix package manager.
+@end menu
+
+@node Btop Home Service
+@subsection Btop Home Service
+@cindex btop, home service
+@cindex system monitor
+
+The @code{(r0man guix home services btop)} module provides a service
+that installs @uref{https://github.com/aristocratos/btop, btop}, a
+terminal resource monitor, and generates its configuration file.
+
+The service extends @code{home-profile-service-type} with the packages
+to install and @code{home-files-service-type} with the generated
+@file{~/.config/btop/btop.conf}.  That file contains exactly four
+settings---@code{color_theme}, @code{rounded_corners},
+@code{theme_background} and @code{truecolor}---one for each of the
+fields described below; btop uses its built-in defaults for everything
+else.  Since the file is a link into the store, changes you make in
+btop's own options menu are not saved.
+
+The following example selects another color theme and lets the theme
+draw its own background:
+
+@lisp
+(service home-btop-service-type
+         (home-btop-configuration
+          (color-theme "gruvbox_dark")
+          (theme-background? #t)))
+@end lisp
+
+@defvar home-btop-service-type
+This is the type of the service that installs btop and writes
+@file{~/.config/btop/btop.conf}.  Its value must be a
+@code{home-btop-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-btop-configuration
+Available @code{home-btop-configuration} fields are:
+
+@table @asis
+@item @code{color-theme} (default: @code{"nord"})
+The name of the color theme, a string, written to the
+@code{color_theme} setting.  It must name one of the themes that btop
+can find, such as those that ship with the @code{btop} package.
+
+@item @code{rounded-corners?} (default: @code{#f})
+Whether to draw boxes with rounded corners.
+
+@item @code{theme-background?} (default: @code{#f})
+Whether to use the background color of the theme.  When false, btop
+leaves the background of the terminal as it is, which is what you want
+for a transparent terminal.
+
+@item @code{truecolor?} (default: @code{#t})
+Whether to use 24-bit colors.  Set this to @code{#f} for terminals that
+only support 256 colors.
+
+@item @code{packages} (default: @code{(list btop)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Environment Home Service
+@subsection Environment Home Service
+@cindex environment variables, home service
+@cindex login shell, environment variables
+
+The @code{(r0man guix home services environment)} module provides a
+service that sets a list of environment variables.  It is a thin wrapper
+around @code{home-environment-variables-service-type}, which is the only
+service type it extends (@pxref{Essential Home Services,
+@code{home-environment-variables-service-type},, guix, GNU Guix
+Reference Manual}): the variables end up in the
+@file{setup-environment} script of the home environment, which your
+login shell sources.  The service installs no packages and creates no
+files of its own.
+
+With its default value the service sets these variables:
+
+@table @env
+@item EDITOR
+@itemx VISUAL
+Both are set to @samp{emacsclient}, so that programs that start an
+editor open the file in a running Emacs server (@pxref{Emacs Home
+Service}).
+
+@item HISTCONTROL
+Set to @samp{ignoredups}, which keeps consecutive duplicate commands out
+of the Bash history.
+
+@item HISTSIZE
+@itemx HISTFILESIZE
+Set to @samp{100000} and @samp{10000000}, the number of commands Bash
+keeps in memory and the number of lines it keeps in the history file.
+
+@item ELECTRON_OZONE_PLATFORM_HINT
+Set to @samp{auto}, which lets Electron applications use Wayland when
+it is available.
+
+@item GTK_IM_MODULE
+Set to @samp{none}, which disables GTK input methods.
+
+@item _JAVA_AWT_WM_NONREPARENTING
+Exported without a value---this is what the value @code{#t} means to
+@code{home-environment-variables-service-type}.  It makes Java
+AWT and Swing applications render correctly under non-reparenting
+window managers such as StumpWM and the Wayland compositors.
+@end table
+
+Setting the @code{variables} field replaces the whole list.  The example
+below therefore sets only two variables:
+
+@lisp
+(service home-environment-service-type
+         (home-environment-configuration
+          (variables '(("EDITOR" . "nano")
+                       ("PAGER" . "less")))))
+@end lisp
+
+To add a variable to the defaults instead, leave this service alone and
+extend @code{home-environment-variables-service-type} directly:
+
+@lisp
+(simple-service 'pager-variable
+                home-environment-variables-service-type
+                '(("PAGER" . "less")))
+@end lisp
+
+@defvar home-environment-service-type
+This is the type of the service that sets environment variables for the
+login shell.  Its value must be a @code{home-environment-configuration}
+record, as described below.
+@end defvar
+
+@deftp {Data Type} home-environment-configuration
+Available @code{home-environment-configuration} fields are:
+
+@table @asis
+@item @code{variables}
+An association list of the environment variables to set.  Each element
+is a pair of a variable name and a value, in the format that
+@code{home-environment-variables-service-type} accepts: the value is
+usually a string, @code{#t} exports the variable without assigning it
+a value, and @code{#f} leaves the variable out.  The default is the
+list of eight variables described above.
+@end table
+@end deftp
+
+@node Fzf Home Service
+@subsection Fzf Home Service
+@cindex fzf, home service
+@cindex fuzzy finder
+@cindex Bash, fzf key bindings and completion
+
+The @code{(r0man guix home services fzf)} module provides a service that
+installs @uref{https://github.com/junegunn/fzf, fzf}, a command-line
+fuzzy finder, and hooks it into Bash.
+
+The service extends two service types:
+
+@itemize
+@item
+@code{home-profile-service-type}, with the packages to install.
+
+@item
+@code{home-bash-service-type}, with a @code{home-bash-extension}
+(@pxref{Shells Home Services,,, guix, GNU Guix Reference Manual}).  The
+extension adds the two shell scripts that the @code{fzf} package
+installs under @file{etc/bashrc.d/}, @file{fzf-bindings.bash} and
+@file{fzf-completion.bash}, to @file{~/.bashrc}.  They provide the
+@kbd{C-r}, @kbd{C-t} and @kbd{M-c} key bindings and @samp{**}
+completion.  The extension also sets the @env{FZF_DEFAULT_OPTS}
+environment variable.
+@end itemize
+
+Because it extends @code{home-bash-service-type}, the service only works
+in a home environment that has a Bash service.  The Bash integration
+scripts always come from the @code{fzf} package of Guix, whatever the
+value of the @code{packages} field.
+
+The following example makes fzf take up less space and adds a border, in
+addition to the default key binding:
+
+@lisp
+(service home-fzf-service-type
+         (home-fzf-configuration
+          (default-opts "--bind=ctrl-j:accept --height=40% --border")))
+@end lisp
+
+@defvar home-fzf-service-type
+This is the type of the service that installs fzf and integrates it with
+Bash.  Its value must be a @code{home-fzf-configuration} record, as
+described below.
+@end defvar
+
+@deftp {Data Type} home-fzf-configuration
+Available @code{home-fzf-configuration} fields are:
+
+@table @asis
+@item @code{default-opts} (default: @code{"--bind=ctrl-j:accept"})
+The value of the @env{FZF_DEFAULT_OPTS} environment variable, a string
+of command-line options that @command{fzf} applies to every invocation.
+The default makes @kbd{C-j} accept the current selection, like
+@key{RET}.
+
+@item @code{packages} (default: @code{(list fzf)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Nix Home Service
+@subsection Nix Home Service
+@cindex Nix, home service
+@cindex flakes, enabling for Nix
+
+The @code{(r0man guix home services nix)} module provides a service that
+writes the per-user configuration file of the
+@uref{https://nixos.org/, Nix} package manager,
+@file{~/.config/nix/nix.conf}.  The only service type it extends is
+@code{home-files-service-type}.
+
+@quotation Note
+This service configures Nix; it does not install it.  The record has no
+@code{packages} field, and neither the @command{nix} command nor the Nix
+daemon are provided by this service.
+@end quotation
+
+The default configuration file consists of a single line, which enables
+the @command{nix} command-line interface and flakes:
+
+@example
+experimental-features = nix-command flakes
+@end example
+
+To use another configuration, replace the file:
+
+@lisp
+(service home-nix-service-type
+         (home-nix-configuration
+          (config-file
+           (plain-file "nix.conf"
+                       "experimental-features = nix-command flakes
+max-jobs = auto\n"))))
+@end lisp
+
+@defvar home-nix-service-type
+This is the type of the service that writes
+@file{~/.config/nix/nix.conf}.  Its value must be a
+@code{home-nix-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-nix-configuration
+Available @code{home-nix-configuration} fields are:
+
+@table @asis
+@item @code{config-file}
+A file-like object to use as @file{~/.config/nix/nix.conf}.  The default
+is a generated file that enables the @code{nix-command} and
+@code{flakes} experimental features, as shown above.
+@end table
+@end deftp
+
+@c *********************************************************************
+@node Version Control Home Services
+@section Version Control Home Services
+@cindex version control home services
+
+This section describes the service that sets up Git.
+
+@menu
+* Git Home Service::            Git, its identity and its mail setup.
+@end menu
+
+@node Git Home Service
+@subsection Git Home Service
+@cindex Git, home service
+@cindex @file{.gitconfig}
+@cindex commit signing, Git
+@cindex @command{git send-email}, configuration
+
+The @code{(r0man guix home services git)} module provides a service that
+installs @uref{https://git-scm.com/, Git} and generates
+@file{~/.gitconfig} from the fields of its configuration record.
+
+The service extends @code{home-profile-service-type} with the packages
+to install, and @code{home-files-service-type} with the generated
+@file{~/.gitconfig}.  Because that file is a link into the store,
+@command{git config --global} cannot write to it; make such changes in
+your home configuration, or in @file{~/.config/git/config}, which Git
+reads as well.
+
+@quotation Warning
+The default values of this record are the personal identity of the
+channel's author: name, e-mail address, OpenPGP signing key, GitHub
+account and SMTP account.  With commit signing enabled by default, a
+bare @code{(service home-git-service-type)} gives you a Git that tries
+to sign commits with a key you do not have.  Always set at least
+@code{user-name}, @code{user-email}, @code{sendemail-from},
+@code{sendemail-smtp-user} and @code{github-user}, and either set
+@code{signing-key} or turn @code{gpg-sign?} off.
+@end quotation
+
+The following example configures Git for another person who does not
+sign commits and sends patches through their own mail provider:
+
+@lisp
+(service home-git-service-type
+         (home-git-configuration
+          (user-name "Ada Lovelace")
+          (user-email "ada@@example.org")
+          (gpg-sign? #f)
+          (github-user "ada")
+          (sendemail-from "Ada Lovelace <ada@@example.org>")
+          (sendemail-smtp-server "smtp.example.org")
+          (sendemail-smtp-user "ada@@example.org")))
+@end lisp
+
+Besides the settings that come from the fields below, the generated
+@file{~/.gitconfig} always contains the following:
+
+@itemize
+@item
+Two @dfn{diff drivers}, @code{scheme} and @code{texinfo}, whose
+@code{xfuncname} patterns make hunk headers show the enclosing
+@code{(define @dots{})} form or @code{@@node} line.  A driver takes
+effect in repositories that assign it in @file{.gitattributes}, as the
+Guix repository does.
+
+@item
+@code{format.thread = shallow} and @code{sendemail.thread = no}, so
+that patch series produced by @command{git format-patch} are threaded
+as replies to the first message and @command{git send-email} does not
+add threading headers of its own.
+
+@item
+@code{rerere.enabled = 1}, which makes Git record and replay conflict
+resolutions.
+
+@item
+@code{beads.role = maintainer}, a setting read by the
+@command{bd} issue tracker.
+@end itemize
+
+@defvar home-git-service-type
+This is the type of the service that installs Git and writes
+@file{~/.gitconfig}.  Its value must be a @code{home-git-configuration}
+record, as described below.
+@end defvar
+
+@deftp {Data Type} home-git-configuration
+Available @code{home-git-configuration} fields are:
+
+@table @asis
+@item @code{user-name} (default: @code{"Roman Scherer"})
+The name to record as author and committer, written to
+@code{user.name}.
+
+@item @code{user-email} (default: @code{"roman@@burningswell.com"})
+The e-mail address to record as author and committer, written to
+@code{user.email}.
+
+@item @code{signing-key} (default: @code{"D226A339D8DF44815DDE0CA03DDA52527D2AC199"})
+The fingerprint or ID of the OpenPGP key used to sign commits and tags,
+written to @code{user.signingkey}.  It is written even when
+@code{gpg-sign?} is false, so that explicit @command{git commit -S} and
+@command{git tag -s} invocations use it.
+
+@item @code{gpg-sign?} (default: @code{#t})
+Whether to sign all commits, written to @code{commit.gpgsign}.
+
+@item @code{github-user} (default: @code{"r0man"})
+The GitHub account name, written to @code{github.user}.  Tools such as
+Magit's Forge read it.
+
+@item @code{credential-helper} (default: @code{"netrc -f ~/.authinfo.gpg -v"})
+The credential helper, written to @code{credential.helper}.  The default
+uses @command{git-credential-netrc}, which comes with the
+@code{credential-netrc} output of the @code{git} package, to look up
+passwords in the GnuPG-encrypted @file{~/.authinfo.gpg} file.
+
+@item @code{sendemail-from} (default: @code{"Roman Scherer <roman@@burningswell.com>"})
+The sender address that @command{git send-email} uses, written to
+@code{sendemail.from}.
+
+@item @code{sendemail-smtp-server} (default: @code{"smtp.gmail.com"})
+The host name of the SMTP server through which @command{git send-email}
+sends mail, written to @code{sendemail.smtpserver}.
+
+@item @code{sendemail-smtp-port} (default: @code{587})
+The port of the SMTP server, written to @code{sendemail.smtpserverport}.
+
+@item @code{sendemail-smtp-user} (default: @code{"roman.scherer@@burningswell.com"})
+The user name to authenticate with on the SMTP server, written to
+@code{sendemail.smtpuser}.  The password is not part of the
+configuration; Git asks the credential helper for it.
+
+@item @code{sendemail-smtp-encryption} (default: @code{"tls"})
+The encryption method for the SMTP connection, written to
+@code{sendemail.smtpencryption}.  Git accepts @code{"tls"} (STARTTLS)
+and @code{"ssl"}.
+
+@item @code{packages}
+The list of packages to add to the profile.  The default is
+@code{git}, @code{git-crypt}, and the @code{credential-netrc} and
+@code{send-email} outputs of @code{git}.  The default
+@code{credential-helper} needs the @code{credential-netrc} output and
+@command{git send-email} needs the @code{send-email} output, so keep
+them if you replace this list.
+@end table
+@end deftp
+
+@c *********************************************************************
+@node Emacs Home Service
+@section Emacs Home Service
+@cindex Emacs, home service
+@cindex literate configuration, Emacs
+@cindex @file{init.el}
+@cindex @file{early-init.el}
+
+The @code{(r0man guix home services emacs)} module provides a service
+that installs @uref{https://www.gnu.org/software/emacs/, GNU Emacs}
+together with all the Emacs packages its configuration uses, and
+deploys the init files.  Emacs packages are installed by Guix, not by
+@file{package.el}, and the init files are written as Org documents that
+are turned into Emacs Lisp when the home environment is built.
+
+The service extends three service types:
+
+@itemize
+@item
+@code{home-profile-service-type}, with Emacs and the Emacs packages
+(@pxref{Emacs Packages}).
+
+@item
+@code{home-files-service-type}, with the files listed below.
+
+@item
+@code{home-bash-service-type}, with a snippet for @file{~/.bashrc}
+(@pxref{Emacs Bash Integration}).  The service therefore needs a Bash
+service in the same home environment.
+@end itemize
+
+It creates the following files in your home directory:
+
+@table @file
+@item ~/.emacs.d/init.el
+@itemx ~/.emacs.d/early-init.el
+The init files, tangled from Org documents (@pxref{Emacs Literate
+Configuration}).
+
+@item ~/.emacs.d/bookmarks
+The Emacs bookmarks file.
+
+@item ~/bin/container-run
+@itemx ~/bin/container-emacs
+Two Bash scripts.  @command{container-run} runs a command in a
+@command{guix shell --container} that uses the profile and dotfiles of
+the home environment linked at @file{~/.guix-container-home}
+(@pxref{Container Home Service}); it shares @file{~/workspace} and a few
+other directories with the host.  @command{container-emacs} is a thin
+wrapper that runs Emacs that way; @command{container-emacs --help}
+lists its options.  Both scripts are installed regardless of the
+configuration.
+@end table
+
+In most cases you instantiate the service with its default value:
+
+@lisp
+(service home-emacs-service-type)
+@end lisp
+
+The example below keeps the channel's package list but uses your own
+literate configuration, kept next to your home configuration file:
+
+@lisp
+(use-modules (guix gexp)
+             (r0man guix home services emacs))
+
+(service home-emacs-service-type
+         (home-emacs-configuration
+          (init-file
+           (tangle-org-file (local-file "emacs/init.el.org")
+                            "init.el"))
+          (early-init-file (local-file "emacs/early-init.el"))))
+@end lisp
+
+@defvar home-emacs-service-type
+This is the type of the service that installs Emacs and its packages
+and deploys the init files under @file{~/.emacs.d}.  Its value must be a
+@code{home-emacs-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-emacs-configuration
+Available @code{home-emacs-configuration} fields are:
+
+@table @asis
+@item @code{init-file}
+A file-like object to use as @file{~/.emacs.d/init.el}.  The default is
+the result of tangling the channel's @file{init.el.org} with
+@code{tangle-org-file}.
+
+@item @code{early-init-file}
+A file-like object to use as @file{~/.emacs.d/early-init.el}, which
+Emacs loads before it initializes the package system and the first
+frame.  The default is the result of tangling the channel's
+@file{early-init.el.org}.
+
+@item @code{bookmarks-file}
+A file-like object to use as @file{~/.emacs.d/bookmarks}.  The default
+is the channel's @file{bookmarks} file, a set of bookmarks for
+directories and remote hosts of the author.  As the deployed file is a
+read-only link into the store, bookmarks you set in a running Emacs
+cannot be saved to it; add them to the file in your configuration
+instead.
+
+@item @code{packages}
+The list of packages to add to the profile: Emacs itself and the Emacs
+packages that the init file expects.  @xref{Emacs Packages}, for a
+description of the default.
+@end table
+@end deftp
+
+@menu
+* Emacs Literate Configuration::  How Org documents become init files.
+* Emacs Packages::              The Emacs packages installed by default.
+* Emacs Bash Integration::      The vterm snippet added to Bash.
+@end menu
+
+@node Emacs Literate Configuration
+@subsection Emacs Literate Configuration
+@cindex Org Babel, tangling the Emacs configuration
+@cindex tangling, Org documents
+
+The Emacs configuration of the channel lives in two Org documents under
+@file{modules/r0man/guix/home/files/emacs/}:
+
+@table @file
+@item early-init.el.org
+A short document that disables scroll bars, the menu bar and the tool
+bar, sets @code{custom-file} to @file{~/.emacs.d/custom.el} and loads
+it if it exists, and raises the garbage collection threshold during
+startup.
+
+@item init.el.org
+The main configuration, a document of about 3,000 lines with one
+heading for each package or topic: completion, version control,
+programming languages, Org mode, mail, terminals, and so on.  Each
+heading has a few words of explanation followed by an
+@code{emacs-lisp} source block, most of them a @code{use-package} form.
+@end table
+
+Emacs cannot load these documents directly.  The process of extracting
+the source blocks of an Org document into a source file is called
+@dfn{tangling} (@pxref{Extracting Source Code,,, org, The Org Manual}).
+Rather than tangling when Emacs starts, which costs startup time and
+needs a writable @file{~/.emacs.d}, the service tangles when the home
+environment is built: the default values of the @code{init-file} and
+@code{early-init-file} fields are derivations that run Emacs in batch
+mode on the Org document and produce the Emacs Lisp file as a store
+item.  This has a few consequences:
+
+@itemize
+@item
+To change the Emacs configuration, edit the Org document and
+reconfigure.  The deployed @file{~/.emacs.d/init.el} is a read-only link
+into the store, and editing it has no lasting effect.
+
+@item
+An Org document that fails to tangle makes @command{guix home
+reconfigure} fail before anything is activated, so your previous
+configuration stays in place.  Tangling does not evaluate or
+byte-compile the result, though: an error in the Emacs Lisp code itself
+only shows up when Emacs starts.
+
+@item
+The tangled files are cached like any other store item; they are only
+rebuilt when the Org document or the Emacs used for tangling changes.
+
+@item
+Settings saved through the Customize interface go to
+@file{~/.emacs.d/custom.el}, which is a regular, writable file that is
+not managed by the service.
+@end itemize
+
+The procedure that does the tangling is exported, so you can use it for
+your own Org documents, as in the example of the previous section.
+
+@deffn {Procedure} tangle-org-file org-file result-name
+Return a file-like object, a @code{computed-file}, that is the result
+of tangling @var{org-file} with Org Babel.  @var{org-file} must be a
+file-like object, such as one returned by @code{local-file};
+@var{result-name} is a string that is used as the name of the resulting
+store item, for instance @code{"init.el"}.
+
+The build runs the Emacs of the @code{emacs-minimal} package in batch
+mode, with the Org version that is built into it, and calls
+@code{org-babel-tangle-file} with @var{result-name} as the target file.
+All source blocks that do not specify a @code{:tangle} header argument
+of their own are thus written, in document order, to a single file;
+source blocks are not evaluated.  The build fails if Emacs exits with a
+non-zero status or does not produce the target file.
+
+@lisp
+(tangle-org-file (local-file "emacs/init.el.org") "init.el")
+@end lisp
+@end deffn
+
+@node Emacs Packages
+@subsection Emacs Packages
+@cindex Emacs packages, installed by the Emacs home service
+@cindex @file{package.el}, not used
+
+The default value of the @code{packages} field is a list of about 150
+packages.  The first one is @code{emacs-pgtk}, the Emacs build with the
+pure GTK toolkit, which runs natively on Wayland.  The others are the
+Emacs packages that @file{init.el.org} configures, taken from Guix,
+Nonguix and the r0man Guix Channel.  They fall into these groups:
+
+@table @asis
+@item Completion and navigation
+Vertico, Corfu, Consult, Orderless, Marginalia, Embark, Cape, Avy and
+related packages.
+
+@item Version control
+Magit, Forge, git-timemachine, git-email and tools for browsing GitHub.
+
+@item Programming languages
+Clojure (CIDER, clj-refactor, clojure-ts-mode), Common Lisp (SLY and its
+extensions, plus @code{clhs}, a local copy of the Common Lisp
+HyperSpec), Scheme (Geiser, Arei, emacs-guix), Emacs Lisp development
+(Buttercup, Eldev, macrostep, undercover), and major modes for Go,
+Haskell, Kotlin, Elixir, Erlang, Dart, Hy, SQL, GraphQL, Terraform, YAML,
+Markdown and others, together with Eglot, Paredit and YASnippet.
+
+@item Large language models and coding agents
+gptel, Ellama, agent-shell, Claude Code integrations, the ECA client
+and MCP support.  @xref{Coding Agent Home Services}, for the agents
+themselves.
+
+@item Org mode
+Org and org-contrib, Org Roam, presentation and export packages.
+
+@item Terminals
+vterm, multi-vterm, Eat and ghostel.
+
+@item Containers and clusters
+Docker and Kubernetes front ends.
+
+@item Appearance
+The Modus, Ef and Doric themes, kind-icon and show-font.
+
+@item Applications
+Elfeed, EMMS, Debbugs, mu4e-alert, pass, osm and others.
+@end table
+
+The authoritative list is the @code{default-emacs-packages} variable in
+@file{modules/r0man/guix/home/services/emacs.scm}.  The variable is not
+exported.  When you set the @code{packages} field you replace the whole
+list, including Emacs itself; the default @file{init.el.org} expects the
+packages it configures to be installed, so replace the list only
+together with the init file.  To install an additional Emacs package,
+extend the profile instead:
+
+@lisp
+(simple-service 'extra-emacs-packages
+                home-profile-service-type
+                (list emacs-nix-mode))
+@end lisp
+
+@node Emacs Bash Integration
+@subsection Emacs Bash Integration
+@cindex vterm, shell integration
+@cindex TRAMP, hanging on the shell prompt
+
+The service adds the file
+@file{modules/r0man/guix/home/files/bash/emacs-vterm-bash.sh} to
+@file{~/.bashrc}.  It is the shell-side half of
+@uref{https://github.com/akermu/emacs-libvterm, vterm}: it defines the
+@command{vterm_printf} and @command{vterm_cmd} shell functions, with
+which the shell sends messages and commands to Emacs, makes
+@command{clear} also clear the scrollback of the vterm buffer, and
+reports the current directory and host to Emacs after each prompt so
+that directory tracking works.
+
+The file is a patched copy of the @file{etc/emacs-vterm-bash.sh} script
+that comes with vterm.  The upstream script appends an escape sequence
+to @env{PS1} in every interactive Bash, including the remote shells that
+TRAMP starts; TRAMP then never recognizes the shell prompt and hangs
+while it opens the connection.  The copy in the channel changes the
+prompt and the window title only when @env{INSIDE_EMACS} says that the
+shell runs inside vterm.
+
+There is no field to turn this extension off or to replace the snippet.
+
+@c *********************************************************************
+@node Programming Language Home Services
+@section Programming Language Home Services
+@cindex programming language home services
+@cindex development environments, home services
+
+The services in this section install the tools for a programming
+language and deploy the user-level configuration file of its main
+implementation or language server.  Each of them extends
+@code{home-profile-service-type} with its packages and
+@code{home-files-service-type} with one file.
+
+@menu
+* Clojure Home Service::        Babashka, Leiningen and clojure-lsp.
+* Common Lisp Home Service::    SBCL and its init file.
+* Guile Home Service::          Guile, Guile libraries and the REPL init file.
+@end menu
+
+@node Clojure Home Service
+@subsection Clojure Home Service
+@cindex Clojure, home service
+@cindex clojure-lsp, configuration
+@cindex Babashka
+
+The @code{(r0man guix home services clojure)} module provides a service
+that installs tools for developing in
+@uref{https://clojure.org/, Clojure} and deploys the global
+configuration of @uref{https://clojure-lsp.io/, clojure-lsp}, the
+Clojure language server, as @file{~/.config/clojure-lsp/config.edn}.
+
+The default configuration file,
+@file{modules/r0man/guix/home/files/clojure-lsp.edn}, sets the
+@code{:java} options of clojure-lsp: it points @code{:home-path} and
+@code{:jdk-source-uri} at an OpenJDK 17 installed under
+@file{/usr/lib/jvm/java-17-openjdk-amd64}, and turns
+@code{:download-jdk-source?} off.
+
+@quotation Note
+That directory is where Debian and its derivatives install OpenJDK on
+x86_64.  It does not exist on Guix System nor on other architectures,
+so provide your own file unless you are in that situation.
+@end quotation
+
+@lisp
+(service home-clojure-service-type
+         (home-clojure-configuration
+          (lsp-config-file (local-file "files/clojure-lsp.edn"))))
+@end lisp
+
+@defvar home-clojure-service-type
+This is the type of the service that installs Clojure development tools
+and writes @file{~/.config/clojure-lsp/config.edn}.  Its value must be a
+@code{home-clojure-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-clojure-configuration
+Available @code{home-clojure-configuration} fields are:
+
+@table @asis
+@item @code{lsp-config-file}
+A file-like object to use as @file{~/.config/clojure-lsp/config.edn}.
+The default is the channel's @file{clojure-lsp.edn}, described above.
+
+@item @code{packages}
+The list of packages to add to the profile.  The default is
+@code{babashka}, @code{bbin} and @code{clojure-lsp} from the r0man
+channel, @code{leiningen} from Nonguix, and @code{parinfer-rust} from
+Guix.  Note that neither a JDK nor the @command{clojure} command-line
+tools are part of the default.
+@end table
+@end deftp
+
+@node Common Lisp Home Service
+@subsection Common Lisp Home Service
+@cindex Common Lisp, home service
+@cindex SBCL, home service
+@cindex @file{.sbclrc}
+
+The @code{(r0man guix home services common-lisp)} module provides a
+service that installs @uref{https://www.sbcl.org/, SBCL} and deploys its
+init file, @file{~/.sbclrc}.
+
+The default init file, @file{modules/r0man/guix/home/files/sbclrc}, does
+three things when SBCL starts:
+
+@enumerate
+@item
+It loads ASDF.
+
+@item
+It loads Quicklisp from @file{~/quicklisp/setup.lisp} if that file
+exists.  The service does not install Quicklisp.
+
+@item
+For each of @file{~/.guix-profile/lib/} and
+@file{~/.guix-home/profile/lib/} that exists, and provided the CFFI
+system can be loaded, it adds the directory to
+@code{cffi:*foreign-library-directories*}.  This lets CFFI find the
+shared libraries of packages installed in your profiles.
+@end enumerate
+
+@lisp
+(service home-common-lisp-service-type
+         (home-common-lisp-configuration
+          (packages (list sbcl sbcl-cffi sbcl-alexandria))))
+@end lisp
+
+@defvar home-common-lisp-service-type
+This is the type of the service that installs SBCL and writes
+@file{~/.sbclrc}.  Its value must be a
+@code{home-common-lisp-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-common-lisp-configuration
+Available @code{home-common-lisp-configuration} fields are:
+
+@table @asis
+@item @code{sbclrc-file}
+A file-like object to use as @file{~/.sbclrc}.  The default is the
+channel's @file{sbclrc}, described above.
+
+@item @code{packages} (default: @code{(list sbcl)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Guile Home Service
+@subsection Guile Home Service
+@cindex Guile, home service
+@cindex @file{.guile}
+
+The @code{(r0man guix home services guile)} module provides a service
+that installs @uref{https://www.gnu.org/software/guile/, GNU Guile} with
+a set of libraries and deploys @file{~/.guile}, the file that the Guile
+REPL loads at startup (@pxref{Init File,,, guile, GNU Guile Reference
+Manual}).
+
+The default init file, @file{modules/r0man/guix/home/files/guile},
+currently contains only comments: a disabled snippet that would
+activate Readline and colorized output and pretty-print REPL results.
+With the default configuration the REPL thus behaves as it does without
+an init file.  To enable these features, provide your own file; the
+libraries it needs, @code{guile-readline} and @code{guile-colorized},
+are among the default packages:
+
+@lisp
+(service home-guile-service-type
+         (home-guile-configuration
+          (config-file
+           (plain-file "guile"
+                       "(use-modules (ice-9 readline)
+             (ice-9 colorized))
+(activate-readline)
+(activate-colorized)\n"))))
+@end lisp
+
+@defvar home-guile-service-type
+This is the type of the service that installs Guile and writes
+@file{~/.guile}.  Its value must be a @code{home-guile-configuration}
+record, as described below.
+@end defvar
+
+@deftp {Data Type} home-guile-configuration
+Available @code{home-guile-configuration} fields are:
+
+@table @asis
+@item @code{config-file}
+A file-like object to use as @file{~/.guile}.  The default is the
+channel's @file{guile} file, described above.
+
+@item @code{packages}
+The list of packages to add to the profile.  The default is
+@code{guile-3.0} together with @code{guildhall}, @code{guile-ares-rs},
+@code{guile-colorized}, @code{guile-git}, @code{guile-gnutls},
+@code{guile-json-4}, @code{guile-lib}, @code{guile-lzlib},
+@code{guile-readline}, @code{guile-sqlite3} and @code{guile-zlib}.
+Several of these are the libraries that Guix itself depends on, which
+is convenient for running Guix code in a plain @command{guile} REPL;
+@code{guile-ares-rs} is the nREPL server that the Arei Emacs package
+connects to.
+@end table
+@end deftp
+
+@c *********************************************************************
+@node Coding Agent Home Services
+@section Coding Agent Home Services
+@cindex coding agent home services
+@cindex AI coding assistants, home services
+@cindex large language models, coding agents
+
+A @dfn{coding agent} is a program that lets a large language model read
+and change files and run commands on your behalf.  The services in this
+section install three of them---Claude Code, ECA and Pi---and manage
+their configuration: settings, instructions, subagents and
+@dfn{skills}, which are directories of instructions and scripts that an
+agent loads on demand.
+
+Claude Code and Pi share two pieces of infrastructure, which the
+@code{(r0man guix home services agent-tools)} module provides: a common
+skills directory, and a way to manage settings files that the agents
+also write to themselves.
+
+@quotation Warning
+The default settings of these services are permissive: they let the
+agents run tools without asking for confirmation in many cases.  Read
+the description of each service, and the settings file it refers to,
+before you use the defaults on a machine that holds data you care
+about.
+@end quotation
+
+@menu
+* Agent Tools::                 Shared skills and JSON settings merging.
+* Claude Code Home Service::    Anthropic's Claude Code.
+* ECA Home Service::            The Editor Code Assistant.
+* Pi Home Service::             The Pi coding agent.
+@end menu
+
+@node Agent Tools
+@subsection Agent Tools
+@cindex agent skills
+@cindex skills, shared between coding agents
+@cindex JSON settings, merging on activation
+@cindex settings files, writable
+
+The @code{(r0man guix home services agent-tools)} module does not define
+a service.  It exports a variable and a procedure that the Claude Code
+and Pi services use, and that you can use in services of your own.
+
+@defvar %agent-skills
+A file-like object for the directory of skills that is installed for
+every agent, @file{modules/r0man/guix/home/files/skills/} in the
+channel.  It is the default value of the @code{skills} field of
+@code{home-claude-code-configuration} and @code{home-pi-configuration},
+so that both agents see the same skills.
+
+Each subdirectory is one skill, with a @file{SKILL.md} file that holds
+its name, a description that tells the agent when to use it, and the
+instructions; some skills come with reference documents and helper
+scripts.  The directory currently contains these skills:
+
+@table @code
+@item asahi-linux
+Running and troubleshooting Linux on Apple Silicon machines.
+
+@item autoresearch
+Setting up autonomous experimentation loops.
+
+@item create-guix-package
+@itemx update-guix-package
+Writing a new Guix package definition, and updating an existing one to
+the latest upstream release.
+
+@item guix
+Developing Guix packages and services in general.
+
+@item haunt
+Building static web sites with Haunt.
+
+@item plan-to-beads
+Converting a plan into issues of the @command{bd} issue tracker.
+
+@item tmux
+Driving interactive programs in tmux sessions.
+@end table
+@end defvar
+
+@cindex deep merge, of JSON settings
+The second export addresses a problem that
+@code{home-files-service-type} cannot solve.  Coding agents keep their
+settings in a JSON file and rewrite that file themselves, for example
+when you pick another model or toggle a plugin from within the agent.
+A read-only link into the store would break that.  Leaving the file
+unmanaged, on the other hand, would mean that the settings you want on
+every machine are not part of your home configuration.
+
+The approach taken here is to keep the settings file a regular, writable
+file and to @dfn{deep merge} a managed JSON file into it each time the
+home environment is activated: every key in the managed file is set in
+the target file, and every key that is only in the target file is kept.
+
+@deffn {Procedure} json-settings-activation target managed
+Return a G-expression (@pxref{G-Expressions,,, guix, GNU Guix Reference
+Manual}) that merges the JSON file @var{managed}, a file-like object,
+into @var{target}, a file name relative to your home directory.  The
+result is meant to be used as an extension of
+@code{home-activation-service-type}.
+
+When the G-expression runs, it does the following:
+
+@enumerate
+@item
+It creates the directory of @var{target} if needed, and creates
+@var{target} with an empty JSON object as its contents if the file does
+not exist.
+
+@item
+It runs @command{jq} to compute @code{@var{target} * @var{managed}}.
+With this operator objects are merged recursively; where both files
+have a value for the same key and the values are not both objects, the
+value from @var{managed} wins.  In particular, arrays are replaced, not
+concatenated.
+
+@item
+It writes the result to a temporary file next to @var{target}, gives it
+the permission bits of @var{target}, and renames it over @var{target},
+so that the file is replaced atomically.
+@end enumerate
+
+If @command{jq} fails---for instance because @var{target} is not valid
+JSON---or produces no output, the G-expression prints a warning and
+leaves @var{target} untouched; the activation of the home environment
+continues.
+
+The following example defines a service that manages a part of the
+settings of a hypothetical program:
+
+@lisp
+(use-modules (gnu home services)
+             (gnu services)
+             (guix gexp)
+             (r0man guix home services agent-tools))
+
+(simple-service 'frob-settings
+                home-activation-service-type
+                (json-settings-activation
+                 ".config/frob/settings.json"
+                 (plain-file "frob-settings.json"
+                             "@{\"theme\": \"dark\"@}")))
+@end lisp
+@end deffn
+
+The merge has two consequences that are worth knowing:
+
+@itemize
+@item
+Managed keys always win.  A change that you make from within the agent
+to a setting that is also in the managed file lasts until the next
+@command{guix home reconfigure}.  To change such a setting permanently,
+change the managed file.
+
+@item
+The merge never removes anything.  When you delete a key from the
+managed file, the value it had stays in the target file until you
+remove it there by hand.
+@end itemize
+
+@node Claude Code Home Service
+@subsection Claude Code Home Service
+@cindex Claude Code, home service
+@cindex subagents, Claude Code
+@cindex @file{settings.json}, Claude Code
+
+The @code{(r0man guix home services claude-code)} module provides a
+service that installs
+@uref{https://github.com/anthropics/claude-code, Claude Code}, Anthropic's
+coding agent for the terminal, and manages the files under
+@file{~/.claude} that configure it.
+
+The service extends three service types:
+
+@itemize
+@item
+@code{home-profile-service-type}, with the packages to install.
+
+@item
+@code{home-files-service-type}, with read-only links for
+@file{~/.claude/agents}, @file{~/.claude/skills} and the
+@file{~/bin/container-claude} script.
+
+@item
+@code{home-activation-service-type}, with the G-expression returned by
+@code{json-settings-activation}, which merges the managed settings into
+@file{~/.claude/settings.json} (@pxref{Agent Tools}).
+@end itemize
+
+@noindent
+Other files under @file{~/.claude}, such as credentials, session
+history and project memory, are not touched.
+
+@cindex @command{container-claude}
+The @command{container-claude} script runs Claude Code in an isolated
+environment created by @command{guix shell --container}, with network
+access.  The container sees the current directory and
+@file{~/.claude}, @file{~/.claude.json}, @file{~/.gitconfig},
+@file{~/.config/git}, @file{~/.emacs.d}, @file{~/.gnupg},
+@file{~/.ssh/known_hosts}, the SSH and GnuPG agent sockets and the Guix
+daemon socket, but not the rest of your home directory.  Inside the
+container, @command{claude} is started
+with @option{--dangerously-skip-permissions} unless you set the
+@env{CLAUDE_ARGS} environment variable to other arguments; additional
+@command{guix shell} options can be passed in the @env{SHELL_ARGS} Bash
+array.  The script is always installed and is not configurable through
+the record.
+
+The default settings file,
+@file{modules/r0man/guix/home/files/claude-code/settings.json}, manages
+these aspects of Claude Code:
+
+@itemize
+@item
+The model to use and its effort level.
+
+@item
+Environment variables for Claude Code itself; among other things they
+turn off the built-in auto-updater and enable agent teams.
+
+@item
+Permissions.  Guix commands are allowed without confirmation; reading
+@file{~/.authinfo}, @file{~/.authinfo.gpg}, @file{~/.aws},
+@file{~/.password-store} and @file{~/Mail} is denied.  The default
+permission mode is @code{auto}, and the confirmation prompts for the
+automatic and the ``dangerous'' permission modes are skipped.
+
+@item
+Attribution: the texts that Claude Code would add to commit messages
+and pull requests are set to the empty string.
+
+@item
+Which plugins are enabled and which additional plugin marketplaces are
+known.
+
+@item
+Interface settings, such as running teammates in tmux, notifications
+and voice input.
+@end itemize
+
+The example below keeps the default agents and skills but merges your
+own settings, and installs only Claude Code itself:
+
+@lisp
+(use-modules (guix gexp)
+             (r0man guix home services claude-code)
+             (r0man guix packages claude))
+
+(service home-claude-code-service-type
+         (home-claude-code-configuration
+          (packages (list claude-code))
+          (settings (local-file "files/claude-settings.json"))))
+@end lisp
+
+@defvar home-claude-code-service-type
+This is the type of the service that installs Claude Code, deploys its
+agents and skills, and merges managed settings into
+@file{~/.claude/settings.json}.  Its value must be a
+@code{home-claude-code-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-claude-code-configuration
+Available @code{home-claude-code-configuration} fields are:
+
+@table @asis
+@item @code{agents}
+A file-like object for a directory to use as @file{~/.claude/agents},
+where Claude Code looks for user-level subagents.  Each subagent is a
+Markdown file with a name, a description, the tools it may use and its
+system prompt.  The default is the channel's
+@file{files/claude-code/agents/} directory, which defines three
+subagents: @code{code-reviewer}, @code{documentation-writer} and
+@code{security-audit}.
+
+@item @code{skills} (default: @code{%agent-skills})
+A file-like object for a directory to use as @file{~/.claude/skills}.
+The default is the skills directory shared by all agents
+(@pxref{Agent Tools}).
+
+@item @code{packages}
+The list of packages to add to the profile.  The default is
+@code{claude-code} and @code{node-zed-industries-claude-agent-acp},
+both from the r0man Guix Channel.  The latter is an adapter that speaks the
+Agent Client Protocol, through which editors such as Emacs talk to
+Claude Code.
+
+@item @code{settings}
+A file-like object for a JSON file whose contents are merged into
+@file{~/.claude/settings.json} on activation.  The default is the
+channel's @file{files/claude-code/settings.json}, summarized above.  The
+file must contain a JSON object.
+@end table
+@end deftp
+
+@node ECA Home Service
+@subsection ECA Home Service
+@cindex ECA, home service
+@cindex Editor Code Assistant
+@cindex @file{.authinfo.gpg}, used by ECA
+
+The @code{(r0man guix home services eca)} module provides a service that
+installs @uref{https://github.com/editor-code-assistant/eca, ECA}, the
+Editor Code Assistant---a
+server that editors talk to in order to offer chat and agent features
+backed by a large language model---and deploys its global configuration
+under @file{~/.config/eca}.
+
+The service extends @code{home-profile-service-type} with the ECA
+package, and @code{home-files-service-type} with the following files,
+all of them read-only links into the store:
+
+@table @file
+@item ~/.config/eca/config.json
+The configuration of ECA: providers, models and tool approval.
+
+@item ~/.config/eca/AGENTS.md
+Global instructions that ECA adds to the context of every conversation.
+
+@item ~/.config/eca/commands
+A directory of custom commands, one Markdown file per command.
+
+@item ~/.local/bin/eca-server-authinfo
+A wrapper script generated by the service, described below.
+@end table
+
+@cindex @command{eca-server-authinfo}
+The default @file{config.json} does not contain an API key.  It refers
+to one with ECA's netrc syntax, which looks up the password of an entry
+for the provider's host in a netrc file.  The author keeps such entries
+in @file{~/.authinfo.gpg}, which is encrypted with GnuPG and which ECA
+cannot read.  The @command{eca-server-authinfo} script bridges the gap.
+It decrypts @file{~/.authinfo.gpg} with @command{gpg} into a temporary
+file under @file{/tmp}, restricts that file to your user, sets the
+@env{ECA_CONFIG} environment variable so that ECA uses it as its netrc
+file, and replaces itself with @command{eca server}, passing along its
+own arguments.  A background job overwrites and deletes the temporary
+file five seconds later.
+
+@quotation Warning
+For about five seconds each time the script runs, your decrypted
+@file{~/.authinfo.gpg}---all entries, not only the one ECA needs---sits
+in a file under @file{/tmp}.  The file is created with your default
+permissions and restricted to mode 600 only after it has been written.
+Do not use the script on a machine that you share with users you do not
+trust.
+@end quotation
+
+The Emacs configuration of the channel starts ECA through this script
+(@pxref{Emacs Home Service}).  If you do not use
+@file{~/.authinfo.gpg}, provide a @file{config.json} that obtains the
+key in another way and run @command{eca server} directly.
+
+@lisp
+(service home-eca-service-type
+         (home-eca-configuration
+          (config-file (local-file "files/eca/config.json"))
+          (agents-file
+           (plain-file "AGENTS.md"
+                       "Answer briefly.  Ask before changing files.\n"))))
+@end lisp
+
+@defvar home-eca-service-type
+This is the type of the service that installs ECA and deploys its
+configuration under @file{~/.config/eca}.  Its value must be a
+@code{home-eca-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-eca-configuration
+Available @code{home-eca-configuration} fields are:
+
+@table @asis
+@item @code{package} (default: @code{editor-code-assistant})
+The ECA package to add to the profile, from the r0man Guix Channel.  Unlike
+most records in this chapter, this one takes a single package, not a
+list, because the @command{eca-server-authinfo} script runs the
+@command{eca} command of this very package.
+
+@item @code{agents-file}
+A file-like object to use as @file{~/.config/eca/AGENTS.md}.  The
+default is the channel's @file{files/eca/AGENTS.md}, which asks the
+model to study existing code before changing it, to answer questions
+before implementing anything, and to be very concise.
+
+@item @code{commands-dir}
+A file-like object for a directory to use as
+@file{~/.config/eca/commands}.  The default is the channel's
+@file{files/eca/commands/} directory, with the two commands
+@code{create-guix-package} and @code{update-guix-package}.
+
+@item @code{config-file}
+A file-like object to use as @file{~/.config/eca/config.json}.  The
+default is the channel's @file{files/eca/config.json}.  It defines a
+single provider, Anthropic, with a fixed list of models and a default
+model, takes the API key from the netrc entry for
+@code{api.anthropic.com}, and approves all tool calls by default, which
+means that ECA does not ask before it runs a tool.
+@end table
+@end deftp
+
+@node Pi Home Service
+@subsection Pi Home Service
+@cindex Pi, home service
+@cindex pi coding agent
+@cindex @file{settings.json}, Pi
+
+The @code{(r0man guix home services pi)} module provides a service that
+installs the @uref{https://github.com/earendil-works/pi, Pi} coding
+agent and manages its
+skills and settings under @file{~/.pi/agent}.
+
+The service extends three service types:
+
+@itemize
+@item
+@code{home-profile-service-type}, with the packages to install.
+
+@item
+@code{home-files-service-type}, with a read-only link for
+@file{~/.pi/agent/skills}.
+
+@item
+@code{home-activation-service-type}, with the G-expression returned by
+@code{json-settings-activation}, which merges the managed settings into
+@file{~/.pi/agent/settings.json} (@pxref{Agent Tools}).
+@end itemize
+
+@noindent
+Pi's other files in that directory, notably @file{models.json} and
+@file{auth.json}, are not managed: you set up providers and credentials
+yourself.
+
+The default settings file,
+@file{modules/r0man/guix/home/files/pi/settings.json}, selects the
+default provider, model and thinking level, the theme, whether thinking
+blocks are shown, and a list of Pi extension packages.  The extensions
+are named by their npm package names; they are not Guix packages, and
+Pi fetches them from the npm registry itself.
+
+@lisp
+(service home-pi-service-type
+         (home-pi-configuration
+          (settings
+           (plain-file "pi-settings.json"
+                       "@{\"theme\": \"light\"@}"))))
+@end lisp
+
+@defvar home-pi-service-type
+This is the type of the service that installs the Pi coding agent,
+deploys its skills, and merges managed settings into
+@file{~/.pi/agent/settings.json}.  Its value must be a
+@code{home-pi-configuration} record, as described below.
+@end defvar
+
+@deftp {Data Type} home-pi-configuration
+Available @code{home-pi-configuration} fields are:
+
+@table @asis
+@item @code{skills} (default: @code{%agent-skills})
+A file-like object for a directory to use as
+@file{~/.pi/agent/skills}.  The default is the skills directory shared
+by all agents (@pxref{Agent Tools}).
+
+@item @code{settings}
+A file-like object for a JSON file whose contents are merged into
+@file{~/.pi/agent/settings.json} on activation.  The default is the
+channel's @file{files/pi/settings.json}, summarized above.  The file
+must contain a JSON object.
+
+@item @code{packages} (default: @code{(list pi-coding-agent)})
+The list of packages to add to the profile.  The
+@code{pi-coding-agent} package comes from the r0man Guix Channel.
+@end table
+@end deftp
+
+@include home-services-desktop.texi

@@ -1,0 +1,1290 @@
+@c Sections of the ``Home Services'' chapter; included by home-services.texi.
+
+@node Wayland Home Services
+@section Wayland Home Services
+@cindex wayland home services
+@cindex wayland compositors
+@cindex window managers, wayland
+
+The services in this section configure Wayland compositors and the
+programs that usually accompany them: a status bar and an application
+launcher.  Each service lives in its own module below @code{(r0man guix
+home services)} and follows the same recipe: it extends
+@code{home-files-service-type} with one or more configuration files and
+@code{home-profile-service-type} with the packages that those files
+refer to (@pxref{Essential Home Services,,, guix, GNU Guix Reference
+Manual}).
+
+None of these services starts a compositor.  They install it and write
+its configuration; you start the session yourself, from a display
+manager or from a virtual console.  Several compositors can be
+installed side by side, which is what the @code{m1} home environment
+does (@pxref{M1 Home Environment}).
+
+@quotation Note
+The configuration files share a few assumptions.  The wallpaper is
+looked up in
+@file{~/.local/share/wallpapers/stop-customizing-start-working.jpg},
+which is deployed by @code{home-x11-custom-service-type} (@pxref{X11
+Home Service}), except for Sway, which refers to the file in the store.
+The default terminal is Ghostty (@pxref{Ghostty Home Service}) and the
+default browser is LibreWolf (@pxref{LibreWolf Home Service}).  A
+compositor configuration may thus refer to commands that another
+service installs.
+@end quotation
+
+@menu
+* Hyprland Home Service::       Dynamic tiling compositor.
+* Niri Home Service::           Scrollable-tiling compositor.
+* Sway Home Service::           i3-compatible compositor.
+* Waybar Home Service::         Status bar for Wayland compositors.
+* Wofi Home Service::           Application launcher for Wayland.
+* Rofi Home Service::           Application launcher and password menu.
+* i3status Home Service::       Status line generator for the Sway bar.
+@end menu
+
+@node Hyprland Home Service
+@subsection Hyprland Home Service
+@cindex hyprland, home service
+@cindex hyprland, configuration
+
+The @code{(r0man guix home services hyprland)} module provides a
+service that installs @uref{https://hyprland.org, Hyprland}, a dynamic
+tiling Wayland compositor, and writes
+@file{~/.config/hypr/hyprland.conf}.
+
+The default configuration file is generated in the module itself.
+Notable settings are:
+
+@itemize
+@item
+The outputs @samp{DP-2} and @samp{eDP-1} are scaled by 1.5; the
+workspaces 1 to 8 are bound to @samp{DP-2} and workspace 9 to
+@samp{eDP-1}.
+
+@item
+Windows are arranged with the @samp{master} layout, with small gaps,
+a one-pixel border and rounded corners.
+
+@item
+On startup it sets the wallpaper with @command{swaybg}, starts
+@command{waybar} (@pxref{Waybar Home Service}) and the Emacs daemon,
+selects the @samp{Nordic} GTK theme, and opens LibreWolf on workspace
+2, two Ghostty windows that follow the user and system logs on
+workspace 8, and @command{btop} on workspace 9.
+
+@item
+@kbd{Caps Lock} is an additional @kbd{Control} key.
+
+@item
+All bindings use the @kbd{Super} key as the main modifier:
+@kbd{Super+Return} opens a terminal, @kbd{Super+Space} opens the
+@command{wofi} launcher (@pxref{Wofi Home Service}), @kbd{Super+B}
+opens the browser, @kbd{Super+E} opens an Emacs frame, @kbd{Super+K}
+closes the active window, @kbd{Super+M} leaves Hyprland and
+@kbd{Super+Control+P} opens @command{rofi-pass} (@pxref{Rofi Home
+Service}).  @kbd{Super+1} to @kbd{Super+0} switch workspaces, and with
+@kbd{Shift} they move the active window there.  The multimedia keys
+call @command{wpctl}, @command{brightnessctl} and @command{playerctl}
+(@pxref{Playerctl Home Service}).
+@end itemize
+
+Add the service to the @code{services} field of your
+@code{home-environment} to use it with the default configuration:
+
+@lisp
+(service home-hyprland-service-type)
+@end lisp
+
+To use your own configuration file instead:
+
+@lisp
+(service home-hyprland-service-type
+         (home-hyprland-configuration
+          (config-file (local-file "hyprland.conf"))))
+@end lisp
+
+@quotation Note
+The default configuration file sets environment variables for the
+NVIDIA driver and runs commands that the default @code{packages} do not
+provide, such as @command{swaybg}, @command{wofi}, @command{ghostty},
+@command{librewolf}, @command{brightnessctl} and @command{playerctl}.
+Add the services that provide them, or pass your own file.
+@end quotation
+
+@defvar home-hyprland-service-type
+This is the type of the service that installs Hyprland and writes its
+configuration file.  Its value must be a
+@code{home-hyprland-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-hyprland-configuration
+Available @code{home-hyprland-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{config})
+A file-like object that is installed as
+@file{~/.config/hypr/hyprland.conf}.  The default is the file described
+above; it is bound to a private variable of the module.
+
+@item @code{packages} (default: @code{(list hyprland nordic-theme waybar wireplumber xdg-desktop-portal-hyprland)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Niri Home Service
+@subsection Niri Home Service
+@cindex niri, home service
+@cindex niri, configuration
+@cindex scrollable tiling window manager
+
+The @code{(r0man guix home services niri)} module provides a service
+that installs @uref{https://github.com/YaLTeR/niri, niri}, a
+scrollable-tiling Wayland compositor, together with its companion
+programs.  It creates four files in @file{~/.config/niri}:
+
+@table @file
+@item config.kdl
+The file that niri reads.  It is meant to hold the settings of one
+machine and to include @file{config-common.kdl}.
+
+@item config-common.kdl
+The settings shared by all machines.
+
+@item waybar-config.jsonc
+@itemx waybar-style.css
+The configuration and style sheet of the Waybar instance that niri
+starts.  They are kept here, and not in @file{~/.config/waybar}, so
+that they do not clash with the files of @code{home-waybar-service-type}
+(@pxref{Waybar Home Service}).
+@end table
+
+@quotation Note
+Guix has a service of the same name in the @code{(gnu home services
+niri)} module (@pxref{Niri window manager,,, guix, GNU Guix Reference
+Manual}).  That one starts niri as a desktop session; the one
+described here only installs niri and its configuration files.  The
+two are unrelated.  Import only one of the two modules, or select the
+bindings you need with @code{#:select} or @code{#:prefix}.
+@end quotation
+
+The common configuration, @file{files/niri/config-common.kdl} in the
+@code{home} directory of this repository, does the following:
+
+@itemize
+@item
+It declares ten named workspaces: @samp{1:Emacs}, @samp{2:Web},
+@samp{3} to @samp{7}, @samp{8:Slack}, @samp{9:Top} and @samp{0:Logs}.
+Window rules send LibreWolf, Slack, the log terminals and
+@command{btop} to their workspace.
+
+@item
+On startup it runs @command{waybar} with the two files above, sets the
+wallpaper with @command{swaybg}, runs @command{swayidle}, starts the
+Emacs daemon and a maximized Emacs frame, LibreWolf, two Ghostty
+windows that follow the system and user logs, and @command{btop}.
+
+@item
+It enables X11 support through @command{xwayland-satellite} and asks
+clients not to draw their own decorations.
+
+@item
+New columns take the full width of the output; the preset widths are
+one half and the full width.  Gaps are six pixels wide and the focus
+ring uses the Nord colors.
+
+@item
+@kbd{Caps Lock} is an additional @kbd{Control} key and the touchpad
+uses tap-to-click and natural scrolling.
+
+@item
+Bindings use @kbd{Mod} as the modifier.  @kbd{Mod+T} opens Ghostty,
+@kbd{Mod+Return} opens an Emacs frame
+running a terminal, @kbd{Mod+D} opens the @command{fuzzel} launcher,
+@kbd{Mod+B} opens LibreWolf, @kbd{Mod+Q} closes the window and
+@kbd{Mod+O} toggles the overview.  @kbd{Mod} with the arrow keys or
+with @kbd{H}, @kbd{J}, @kbd{K} and @kbd{L} moves the focus; adding
+@kbd{Control} moves the column or window and adding @kbd{Alt} moves to
+another monitor.  @kbd{Mod+U} and @kbd{Mod+I} switch workspaces, as do
+@kbd{Mod+1} to @kbd{Mod+0}.  @kbd{Super+Alt+L} locks the screen with
+@command{swaylock} and @kbd{Mod+Shift+Q} quits niri.
+@kbd{Mod+Shift+/} shows all the bindings.
+@end itemize
+
+The Waybar instance sits at the top of the screen.  It shows the
+workspaces and the window title on the left, and CPU and memory usage,
+battery, Bluetooth, audio, network and clocks for three time zones on
+the right.
+
+The following example is what the @code{m1} home environment uses: a
+machine-specific file that includes the common one and then sets the
+scale of the built-in display.
+
+@lisp
+(service home-niri-service-type
+         (home-niri-configuration
+          (config-file
+           (local-file "../files/niri/config-m1.kdl"))
+          (common-config-file
+           (local-file "../files/niri/config-common.kdl"))))
+@end lisp
+
+A machine-specific file starts with the line @samp{include
+"config-common.kdl"} and adds its own settings after it.
+
+@defvar home-niri-service-type
+This is the type of the service that installs niri and writes its
+configuration files.  Its value must be a @code{home-niri-configuration}
+record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-niri-configuration
+Available @code{home-niri-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{(local-file "../files/niri/config-common.kdl")})
+A file-like object that is installed as
+@file{~/.config/niri/config.kdl}.  By default this is the common
+configuration itself, so niri works without a machine-specific file.
+
+@item @code{common-config-file} (default: @code{(local-file "../files/niri/config-common.kdl")})
+A file-like object that is installed as
+@file{~/.config/niri/config-common.kdl}.
+
+@item @code{waybar-config} (default: @code{%niri-waybar-config})
+A file-like object that is installed as
+@file{~/.config/niri/waybar-config.jsonc}.  The default is bound to a
+private variable of the module.
+
+@item @code{waybar-style} (default: @code{%niri-waybar-style})
+A file-like object that is installed as
+@file{~/.config/niri/waybar-style.css}.  The default is bound to a
+private variable of the module.
+
+@item @code{packages} (default: @code{(list brightnessctl fuzzel niri playerctl swaybg swayidle swaylock waybar wireplumber xwayland-satellite)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Sway Home Service
+@subsection Sway Home Service
+@cindex sway, home service
+@cindex sway, configuration
+
+The @code{(r0man guix home services sway)} module provides a service
+that installs @uref{https://swaywm.org, Sway} and writes
+@file{~/.config/sway/config} from a single file-like object.
+
+@quotation Note
+Guix has a service of the same name in the @code{(gnu home services
+sway)} module, which builds the configuration file from Scheme records
+(@pxref{Sway window manager,,, guix, GNU Guix Reference Manual}).  The
+two are unrelated.  Import only one of the two modules, or select the
+bindings you need with @code{#:select} or @code{#:prefix}.
+@end quotation
+
+The default configuration file is derived from the one that Sway ships
+and keeps its key bindings: @kbd{Mod4} (the @kbd{Super} key) is the
+modifier, @kbd{h}, @kbd{j}, @kbd{k} and @kbd{l} are the direction keys,
+@kbd{Mod4+Return} opens a terminal and @kbd{Mod4+d} opens the launcher.
+It differs from the stock file as follows:
+
+@itemize
+@item
+The terminal is Ghostty and the launcher is @command{wofi --show run}
+(@pxref{Wofi Home Service}).  Both are referred to by their file name
+in the store.
+
+@item
+The wallpaper is a file from this repository, also referred to by its
+file name in the store.
+
+@item
+@command{swayidle} locks the screen after 12 minutes without input,
+turns the outputs off after 15 minutes, and locks the screen before the
+machine goes to sleep.
+
+@item
+The bar is at the top and runs @command{i3status} (@pxref{i3status Home
+Service}).
+
+@item
+Keyboards use the @samp{us} and @samp{no} layouts, @kbd{Caps Lock} is an
+additional @kbd{Control} key, and the left @kbd{Alt} and @kbd{Super}
+keys are swapped.
+
+@item
+XWayland is disabled, so X11 clients do not run in this session.
+
+@item
+The multimedia keys call @command{wpctl} and @command{brightnessctl}.
+@end itemize
+
+@quotation Warning
+The screen is locked with @file{/run/setuid-programs/swaylock}.  That
+file is provided by the operating system, not by this service; without
+it the screen is not locked.
+@end quotation
+
+@lisp
+(service home-sway-service-type)
+@end lisp
+
+@defvar home-sway-service-type
+This is the type of the service that installs Sway and writes its
+configuration file.  Its value must be a @code{home-sway-configuration}
+record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-sway-configuration
+Available @code{home-sway-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{%sway-config})
+A file-like object that is installed as @file{~/.config/sway/config}.
+The default is the file described above; it is bound to a private
+variable of the module.
+
+@item @code{packages} (default: @code{(list brightnessctl i3status ghostty-latest sway swaybg swayidle swaylock wofi)})
+The list of packages to add to the profile.  The @code{ghostty-latest}
+package comes from the @code{(r0man guix packages terminals)} module of
+the @code{r0man} channel.
+@end table
+@end deftp
+
+@node Waybar Home Service
+@subsection Waybar Home Service
+@cindex waybar, home service
+@cindex status bar, wayland
+
+The @code{(r0man guix home services waybar)} module provides a service
+that installs @uref{https://github.com/Alexays/Waybar, Waybar} and
+writes its two configuration files, @file{~/.config/waybar/config.jsonc}
+and @file{~/.config/waybar/style.css}.  These are the files that
+@command{waybar} reads when it is started without options, as the
+default Hyprland configuration does (@pxref{Hyprland Home Service}).
+
+The default configuration puts one bar at the top of the screen.  Its
+left side uses the @samp{niri/workspaces} and @samp{niri/window}
+modules; its right side shows CPU and memory usage, battery, Bluetooth,
+audio, network and clocks for three time zones.  Clicking the audio
+module opens @command{pavucontrol}.  The style sheet uses the Hack font
+on a translucent black background.
+
+@lisp
+(service home-waybar-service-type
+         (home-waybar-configuration
+          (style-file (local-file "waybar.css"))))
+@end lisp
+
+@defvar home-waybar-service-type
+This is the type of the service that installs Waybar and writes its
+configuration files.  Its value must be a
+@code{home-waybar-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-waybar-configuration
+Available @code{home-waybar-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{%waybar-config})
+A file-like object that is installed as
+@file{~/.config/waybar/config.jsonc}.  The default is
+@file{files/waybar/config.jsonc} from this repository, bound to a
+private variable of the module.
+
+@item @code{style-file} (default: @code{%waybar-style})
+A file-like object that is installed as
+@file{~/.config/waybar/style.css}.  The default is
+@file{files/waybar/style.css} from this repository, bound to a private
+variable of the module.
+
+@item @code{packages} (default: @code{(list font-awesome pavucontrol waybar)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Wofi Home Service
+@subsection Wofi Home Service
+@cindex wofi, home service
+@cindex application launcher, wayland
+
+The @code{(r0man guix home services wofi)} module provides a service
+that installs @uref{https://hg.sr.ht/~scoopta/wofi, Wofi}, an
+application launcher for Wayland, and writes its style sheet to
+@file{~/.config/wofi/style.css}.  The default style sheet is based on
+the @uref{https://github.com/alxndr13/wofi-nord-theme, Nord theme for
+Wofi} and uses the Hack font.
+
+The default Hyprland and Sway configurations use @command{wofi} as
+their launcher.
+
+@lisp
+(service home-wofi-service-type)
+@end lisp
+
+@defvar home-wofi-service-type
+This is the type of the service that installs Wofi and writes its style
+sheet.  Its value must be a @code{home-wofi-configuration} record, as
+shown below.
+@end defvar
+
+@deftp {Data Type} home-wofi-configuration
+Available @code{home-wofi-configuration} fields are:
+
+@table @asis
+@item @code{theme-file}
+A file-like object that is installed as
+@file{~/.config/wofi/style.css}.  The default is the style sheet
+described above, which is written inline in the record definition.
+
+@item @code{packages} (default: @code{(list wofi)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node Rofi Home Service
+@subsection Rofi Home Service
+@cindex rofi, home service
+@cindex password menu
+
+The @code{(r0man guix home services rofi)} module provides a service
+that installs @uref{https://github.com/davatorium/rofi, Rofi} and
+writes @file{~/.config/rofi/config.rasi} and
+@file{~/.config/rofi/nord.rasi}.  It also installs
+@command{rofi-pass}, a menu for the @command{pass} password manager,
+with @command{wtype} and @command{wl-clipboard}, the programs it needs
+to type and copy passwords under Wayland.  The default Hyprland and
+niri configurations bind @command{rofi-pass} to a key.
+
+The default configuration file shows icons, uses two columns of six
+lines in a window that is 30% of the screen wide, and loads the Nord
+theme from @file{~/.config/rofi/nord.rasi}.
+
+@lisp
+(service home-rofi-service-type)
+@end lisp
+
+@quotation Note
+The theme is always installed as @file{nord.rasi}, whatever the
+@code{theme-file} field refers to, because that is the name that the
+default @code{config-file} loads.
+@end quotation
+
+@defvar home-rofi-service-type
+This is the type of the service that installs Rofi and writes its
+configuration and theme files.  Its value must be a
+@code{home-rofi-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-rofi-configuration
+Available @code{home-rofi-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{(local-file "../files/rofi/config.rasi" "rofi-config.rasi")})
+A file-like object that is installed as
+@file{~/.config/rofi/config.rasi}.
+
+@item @code{theme-file} (default: @code{(local-file "../files/rofi/nord.rasi" "rofi-nord-theme.rasi")})
+A file-like object that is installed as
+@file{~/.config/rofi/nord.rasi}.
+
+@item @code{packages} (default: @code{(list rofi rofi-pass wl-clipboard wtype)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+@node i3status Home Service
+@subsection i3status Home Service
+@cindex i3status, home service
+@cindex status bar, sway
+
+The @code{(r0man guix home services i3status)} module provides a
+service that installs @uref{https://i3wm.org/i3status/, i3status} and
+writes @file{~/.config/i3status/config}.  The bar of the default Sway
+configuration runs @command{i3status} (@pxref{Sway Home Service}).
+
+The default configuration prints a plain-text status line once per
+second with, in this order: the system load, the memory in use, the
+battery state, the state of the @samp{wlan0} wireless interface, the
+time in S@~ao Paulo, UTC and Berlin, and the date.
+
+@lisp
+(service home-i3status-service-type)
+@end lisp
+
+@defvar home-i3status-service-type
+This is the type of the service that installs i3status and writes its
+configuration file.  Its value must be a
+@code{home-i3status-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-i3status-configuration
+Available @code{home-i3status-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{%i3status-config})
+A file-like object that is installed as
+@file{~/.config/i3status/config}.  The default is the file described
+above; it is bound to a private variable of the module.
+
+@item @code{packages} (default: @code{(list i3status)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+
+@node Desktop Application Home Services
+@section Desktop Application Home Services
+@cindex desktop application home services
+
+The services in this section configure applications that work the same
+way under every compositor and window manager: a terminal emulator, a
+media player controller and a web browser.
+
+@menu
+* Ghostty Home Service::        Terminal emulator configuration.
+* Ghostty Terminfo Home Service::  Terminfo entries for remote hosts.
+* Playerctl Home Service::      Media player control.
+* LibreWolf Home Service::      Web browser.
+@end menu
+
+@node Ghostty Home Service
+@subsection Ghostty Home Service
+@cindex ghostty, home service
+@cindex terminal emulator
+
+The @code{(r0man guix home services ghostty)} module provides a service
+that writes the configuration file of the
+@uref{https://ghostty.org, Ghostty} terminal emulator to
+@file{~/.config/ghostty/config.ghostty}.  It extends
+@code{home-files-service-type} only: the terminal itself, the
+@code{ghostty-latest} package of the @code{r0man} channel, is part of
+the @code{packages-desktop} list of the @code{(r0man guix home
+packages)} module.
+
+The configuration file uses the colors of the @code{ef-maris-dark}
+Emacs theme, the Hack font at 14 points and a slightly translucent
+background, and runs @command{bash --login} in new windows.
+
+@lisp
+(service home-ghostty-service-type)
+@end lisp
+
+@defvar home-ghostty-service-type
+This is the type of the service that writes the Ghostty configuration
+file.  It has no configuration record and there is nothing to
+configure: its value is ignored and defaults to @code{#f}.  To change
+the settings, edit @file{files/ghostty/config.ghostty} in this
+repository.
+@end defvar
+
+@node Ghostty Terminfo Home Service
+@subsection Ghostty Terminfo Home Service
+@cindex ghostty, terminfo
+@cindex terminfo
+@cindex @env{TERM}, xterm-ghostty
+
+Ghostty sets the @env{TERM} environment variable to
+@samp{xterm-ghostty}.  When you log in to another machine from Ghostty,
+programs there need the terminfo entry of that name, or they complain
+about an unknown terminal type.  The @code{(r0man guix home services
+ghostty)} module provides a second service for those machines.  It
+creates @file{~/.terminfo/x/xterm-ghostty} and
+@file{~/.terminfo/g/ghostty} and installs nothing else.
+
+The entries are copied out of the @code{ghostty-latest} package at
+build time, so the home environment does not keep a reference to the
+terminal emulator itself.
+
+Use this service in home environments for servers and containers, as
+the server environment does (@pxref{Home Environments}):
+
+@lisp
+(service home-ghostty-terminfo-service-type)
+@end lisp
+
+@defvar home-ghostty-terminfo-service-type
+This is the type of the service that deploys the Ghostty terminfo
+entries to @file{~/.terminfo}.  It has no configuration record and
+there is nothing to configure: its value is ignored and defaults to
+@code{#f}.
+@end defvar
+
+@node Playerctl Home Service
+@subsection Playerctl Home Service
+@cindex playerctl, home service
+@cindex playerctld
+@cindex MPRIS
+@cindex media keys
+
+The @code{(r0man guix home services playerctl)} module provides a
+service that installs
+@uref{https://github.com/altdesktop/playerctl, playerctl}, a command to
+control media players that implement the MPRIS D-Bus interface, and
+runs its daemon, @command{playerctld}.  The daemon keeps track of which
+player was active last, so that @command{playerctl play-pause} and
+similar commands act on that player and not on an arbitrary one.  The
+default Hyprland and niri configurations bind the multimedia keys to
+@command{playerctl}.
+
+The service extends @code{home-profile-service-type} with the package
+and @code{home-shepherd-service-type} with a service named
+@code{playerctld} (@pxref{Shepherd Home Service,,, guix, GNU Guix
+Reference Manual}).  That service requires the @code{dbus} service, so
+your home environment must also contain @code{home-dbus-service-type}
+(@pxref{Desktop Home Services,,, guix, GNU Guix Reference Manual}):
+
+@lisp
+(service home-dbus-service-type)
+(service home-playerctl-service-type)
+@end lisp
+
+You can inspect and restart the daemon with @command{herd}:
+
+@example
+herd status playerctld
+herd restart playerctld
+@end example
+
+@defvar home-playerctl-service-type
+This is the type of the service that installs playerctl and runs
+@command{playerctld}.  Its value must be a
+@code{home-playerctl-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-playerctl-configuration
+Available @code{home-playerctl-configuration} fields are:
+
+@table @asis
+@item @code{playerctl} (default: @code{playerctl})
+The playerctl package to use.  It is added to the profile and provides
+the @command{playerctld} program that the Shepherd service runs.
+@end table
+@end deftp
+
+@node LibreWolf Home Service
+@subsection LibreWolf Home Service
+@cindex librewolf, home service
+@cindex web browser
+
+The @code{(r0man guix home services librewolf)} module provides a
+service that installs @uref{https://librewolf.net, LibreWolf} and
+writes @file{~/.librewolf/librewolf.overrides.cfg}, the file in which
+LibreWolf looks for preferences that override its defaults.
+
+The default file relaxes some of LibreWolf's privacy settings in
+favor of convenience:
+
+@itemize
+@item
+it keeps the browsing history, downloads, form data, sessions and
+cookies when the browser exits;
+
+@item
+it enables WebGL, DRM playback and Firefox Sync;
+
+@item
+it disables fingerprinting resistance, which otherwise breaks some
+audio and video sites;
+
+@item
+it overrides the user agent string, and relaxes a few TLS and OCSP
+checks that a VPN client depends on.
+@end itemize
+
+@quotation Note
+The file sets preferences with @code{pref} and not with
+@code{defaultPref}.  They are applied on every start and take
+precedence over what is stored in the profile, so a change that you
+make in @samp{about:config} to one of these preferences lasts only
+until you restart the browser.
+@end quotation
+
+@lisp
+(service home-librewolf-service-type)
+@end lisp
+
+@defvar home-librewolf-service-type
+This is the type of the service that installs LibreWolf and writes its
+overrides file.  Its value must be a @code{home-librewolf-configuration}
+record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-librewolf-configuration
+Available @code{home-librewolf-configuration} fields are:
+
+@table @asis
+@item @code{overrides-file} (default: @code{(local-file "../files/librewolf/librewolf.overrides.cfg")})
+A file-like object that is installed as
+@file{~/.librewolf/librewolf.overrides.cfg}.
+
+@item @code{packages} (default: @code{(list librewolf)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+
+@node X11 Home Services
+@section X11 Home Services
+@cindex X11 home services
+@cindex X Window System
+@cindex window managers, X11
+
+The services in this section set up an X11 session that runs the
+StumpWM window manager.  One service provides the window manager and
+its configuration, the other the session files that start it and the
+programs that the session relies on.  Use them together.
+
+@menu
+* StumpWM Home Service::        Window manager written in Common Lisp.
+* X11 Home Service::            Session files and X11 tools.
+@end menu
+
+@node StumpWM Home Service
+@subsection StumpWM Home Service
+@cindex stumpwm, home service
+@cindex stumpwm, configuration
+
+The @code{(r0man guix home services stumpwm)} module provides a service
+that installs @uref{https://stumpwm.github.io, StumpWM}, SBCL and a
+set of StumpWM contrib modules, and creates five files in
+@file{~/.config/stumpwm}:
+
+@table @file
+@item start
+The entry point.  The session files run @command{sbcl --load
+~/.config/stumpwm/start} (@pxref{X11 Home Service}).  It loads StumpWM,
+starts a Slynk server so that you can connect to the running window
+manager from Emacs, and then runs StumpWM.
+
+@item config
+The main configuration file, described below.
+
+@item commands.lisp
+Custom commands, such as @code{browser}, @code{terminal},
+@code{emacs-client}, @code{herd-status} and
+@code{delete-window-and-frame}.  It is loaded by @file{config}.
+
+@item time.lisp
+Functions that format the date and the time in several time zones for
+the mode line.  It is loaded by @file{config}.
+
+@item polybar.lisp
+Functions that format the list of groups for Polybar.  The default
+@file{config} does not load this file.
+@end table
+
+The default @file{config} does the following:
+
+@itemize
+@item
+It sets the Nord color palette and enables gaps between windows.
+
+@item
+It shows a mode line with the groups, the windows, memory, battery and
+wireless state, the time in three time zones and the date.
+
+@item
+It creates the groups @samp{Emacs}, @samp{Web}, @samp{3} to @samp{6},
+@samp{Slack}, @samp{Logs} and @samp{Top}, with placement rules that
+send windows to their group without raising them.
+
+@item
+It sets the prefix key to @kbd{s-t}.  After the prefix, @kbd{c} opens a
+terminal, @kbd{e} an Emacs frame, @kbd{b} the browser, @kbd{w} the Rofi
+window switcher, @kbd{!} the Rofi run menu and @kbd{k} deletes the
+window and its frame; @kbd{a} and @kbd{P} open further key maps for
+applications and for @command{pass}.  @kbd{s-1} to @kbd{s-9} select a
+group without the prefix.
+
+@item
+On startup it sets the wallpaper and runs Emacs, LibreWolf and two
+Ghostty windows, one with @command{btop} and one with the logs.
+@end itemize
+
+@lisp
+(service home-stumpwm-service-type)
+@end lisp
+
+To replace one of the files and keep the others:
+
+@lisp
+(service home-stumpwm-service-type
+         (home-stumpwm-configuration
+          (config-file (local-file "stumpwm/config"))))
+@end lisp
+
+@defvar home-stumpwm-service-type
+This is the type of the service that installs StumpWM and writes its
+configuration files.  Its value must be a
+@code{home-stumpwm-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-stumpwm-configuration
+Available @code{home-stumpwm-configuration} fields are:
+
+@table @asis
+@item @code{commands-file} (default: @code{(local-file "../files/stumpwm/commands.lisp")})
+A file-like object that is installed as
+@file{~/.config/stumpwm/commands.lisp}.
+
+@item @code{config-file} (default: @code{(local-file "../files/stumpwm/config")})
+A file-like object that is installed as
+@file{~/.config/stumpwm/config}.
+
+@item @code{polybar-file} (default: @code{(local-file "../files/stumpwm/polybar.lisp")})
+A file-like object that is installed as
+@file{~/.config/stumpwm/polybar.lisp}.
+
+@item @code{start-file} (default: @code{(local-file "../files/stumpwm/start")})
+A file-like object that is installed as
+@file{~/.config/stumpwm/start}.
+
+@item @code{time-file} (default: @code{(local-file "../files/stumpwm/time.lisp")})
+A file-like object that is installed as
+@file{~/.config/stumpwm/time.lisp}.
+
+@item @code{packages}
+The list of packages to add to the profile.  The default consists of
+@code{sbcl}, @code{stumpwm}, @code{stumpish}, the libraries
+@code{sbcl-local-time}, @code{sbcl-slime-swank} and @code{sbcl-slynk},
+and the contrib modules @code{sbcl-stumpwm-binwarp},
+@code{sbcl-stumpwm-battery-portable}, @code{sbcl-stumpwm-cpu},
+@code{sbcl-stumpwm-disk}, @code{sbcl-stumpwm-globalwindows},
+@code{sbcl-stumpwm-kbd-layouts}, @code{sbcl-stumpwm-mem},
+@code{sbcl-stumpwm-net}, @code{sbcl-stumpwm-numpad-layouts},
+@code{sbcl-stumpwm-pamixer}, @code{sbcl-stumpwm-pass},
+@code{sbcl-stumpwm-screenshot}, @code{sbcl-stumpwm-stumptray},
+@code{sbcl-stumpwm-swm-gaps}, @code{sbcl-stumpwm-ttf-fonts},
+@code{sbcl-stumpwm-wifi} and @code{sbcl-stumpwm-winner-mode}.  If you
+replace the list, keep the modules that your @file{config} loads with
+@code{require}.
+@end table
+@end deftp
+
+@node X11 Home Service
+@subsection X11 Home Service
+@cindex X11, home service
+@cindex xinitrc
+@cindex xprofile
+@cindex dunst
+
+The @code{(r0man guix home services x11)} module provides
+@code{home-x11-custom-service-type}, a service that deploys the dot
+files of an X11 session and installs the programs they run.  It is
+called ``custom'' to tell it apart from the @code{home-x11-service-type}
+of Guix, which it complements and does not replace (@pxref{Desktop Home
+Services,,, guix, GNU Guix Reference Manual}).
+
+By default the service creates the following files in your home
+directory:
+
+@table @file
+@item .xinitrc
+@itemx .xsession
+The session scripts, for @command{startx} and for display managers
+respectively.  Both source @file{~/.xprofile} and then start StumpWM
+with @command{sbcl --load ~/.config/stumpwm/start} (@pxref{StumpWM Home
+Service}).
+
+@item .xprofile
+The session setup.  It loads the X resources, selects a display layout
+with @command{autorandr}, makes @kbd{Caps Lock} an additional
+@kbd{Control} key, and starts @command{picom}, @command{dunst},
+@command{mpd}, @command{xscreensaver}, @command{xbindkeys} and the
+Emacs daemon.
+
+@item .Xresources
+@itemx .Xresources.m1
+X resources for all machines, and those that are merged on top on the
+host named @samp{m1}.  @file{.xprofile} merges
+@file{~/.Xresources.@var{host}} if it exists.
+
+@item .xbindkeysrc
+Key bindings for @command{xbindkeys}: the volume and brightness keys,
+and bindings that move the pointer and click from the keyboard.
+
+@item .config/dunst/dunstrc
+The configuration of the @command{dunst} notification daemon.
+
+@item .local/share/wallpapers/stop-customizing-start-working.jpg
+The wallpaper.  The Wayland compositor configurations use this file
+too (@pxref{Wayland Home Services}).
+
+@item bin/nerd-dictation-toggle
+A script that starts or stops @command{nerd-dictation}.
+@end table
+
+The M1 environment combines the service with two services from Guix:
+
+@lisp
+(service home-x11-custom-service-type)
+(service home-x11-service-type)
+(service home-unclutter-service-type)
+@end lisp
+
+The @code{files} field replaces the default list as a whole.  To add
+a file and keep the defaults, deploy the additional file with a
+separate extension of @code{home-files-service-type}.
+
+@defvar home-x11-custom-service-type
+This is the type of the service that deploys the X11 session files and
+installs X11 tools.  Its value must be a
+@code{home-x11-custom-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-x11-custom-configuration
+Available @code{home-x11-custom-configuration} fields are:
+
+@table @asis
+@item @code{files}
+An association list of files to deploy, in the format that
+@code{home-files-service-type} expects: each element is a list of a
+file name relative to the home directory and a file-like object.  The
+default is the list of files shown above, all taken from the
+@file{files} directory of this repository.
+
+@item @code{packages} (default: @code{(list arandr autorandr dbus dunst feh light mpd pamixer pavucontrol picom setxkbmap xauth xbacklight xbindkeys xclip xdg-utils xdpyinfo xrandr xrdb xscreensaver xsetroot)})
+The list of packages to add to the profile.
+@end table
+@end deftp
+
+
+@node Mail Home Services
+@section Mail Home Services
+@cindex mail home services
+@cindex mbsync, home service
+@cindex isync
+@cindex mail synchronization
+@cindex IMAP
+
+The @code{(r0man guix home services mbsync)} module provides a service
+for @uref{https://isync.sourceforge.io, mbsync}, the program of the
+isync package that synchronizes IMAP mailboxes with local Maildir
+directories.  The service does two things:
+
+@itemize
+@item
+It extends @code{home-files-service-type} with @file{~/.mbsyncrc}.
+
+@item
+It extends @code{home-mcron-service-type} with a job that runs
+@command{mbsync --all} every minute (@pxref{Mcron Home Service,,, guix,
+GNU Guix Reference Manual}).  The job refers to @command{mbsync} by its
+file name in the store.
+@end itemize
+
+The service does not add the @code{isync} package to your profile.  Add
+it to the @code{packages} field of your @code{home-environment} if you
+also want to run @command{mbsync} by hand.
+
+@subsubheading The Configuration File
+@cindex mbsyncrc
+
+There are two ways to provide @file{~/.mbsyncrc}.
+
+When the @code{config-file} field is @code{#f}, the default, the
+service generates the file.  The generated file describes one Gmail
+account: the IMAP server is @samp{imap.gmail.com}, reached over TLS;
+mail is stored in @file{~/Mail/burningswell}, with the inbox in
+@file{~/Mail/burningswell/inbox}; all folders are synchronized in both
+directions except those below @samp{[Gmail]}, of which only @samp{Sent
+Mail}, @samp{Starred}, @samp{All Mail} and @samp{Trash} are kept;
+messages are never expunged.  The account name and the user are fixed
+in the module.  The only part you can change is the @code{PassCmd}
+setting, the command whose output is the account password, through the
+@code{pass-cmd} field.
+
+When @code{config-file} is a file-like object, that file is installed
+as it is and the @code{pass-cmd} field is ignored.  Use this for any
+other account:
+
+@lisp
+(service home-mbsync-service-type
+         (home-mbsync-configuration
+          (config-file (local-file "mbsyncrc"))))
+@end lisp
+
+@subsubheading The Password Command
+@cindex password command, mbsync
+
+The value of @code{pass-cmd} is a list of strings and file-like objects
+that are concatenated to form the command.  A file-like object is
+replaced by its file name in the store, so that the command does not
+depend on the @env{PATH} of the mcron job.  By default the command runs
+@command{pass} from the @code{password-store} package.
+
+The M1 environment reads the password from a secret provisioned by SOPS
+instead (@pxref{Secret Home Services}):
+
+@lisp
+(service home-mbsync-service-type
+         (home-mbsync-configuration
+          (pass-cmd (list home-sops-gmail-password-command))))
+@end lisp
+
+@quotation Note
+The generated file is built with @code{mixed-text-file}, so it ends up
+in the store, which is readable by every user of the machine.  Never
+put a password in @code{pass-cmd}; put a command that prints it.
+@end quotation
+
+@subsubheading Periodic Synchronization
+
+The mcron job runs every minute for as long as your home Shepherd is
+running.  Set @code{enable-cron?} to @code{#f} when something else
+triggers the synchronization, for example your mail reader:
+
+@lisp
+(service home-mbsync-service-type
+         (home-mbsync-configuration
+          (enable-cron? #f)))
+@end lisp
+
+@defvar home-mbsync-service-type
+This is the type of the service that writes @file{~/.mbsyncrc} and
+schedules the periodic synchronization.  Its value must be a
+@code{home-mbsync-configuration} record, as shown below.
+@end defvar
+
+@deftp {Data Type} home-mbsync-configuration
+Available @code{home-mbsync-configuration} fields are:
+
+@table @asis
+@item @code{config-file} (default: @code{#f})
+A file-like object that is installed as @file{~/.mbsyncrc}.  When it is
+@code{#f}, the file is generated as described above and uses the
+@code{pass-cmd} field.
+
+@item @code{pass-cmd} (default: @code{(list (file-append password-store "/bin/pass") " Gmail/Burningswell")})
+The command that prints the account password, as a list of strings and
+file-like objects that are concatenated.  It is only used when
+@code{config-file} is @code{#f}.
+
+@item @code{enable-cron?} (default: @code{#t})
+Whether to run @command{mbsync --all} every minute with mcron.
+@end table
+@end deftp
+
+Outgoing mail is handled by the @code{home-msmtp-service-type} of Guix
+(@pxref{Mail Home Services,,, guix, GNU Guix Reference Manual}), for
+which this repository provides ready-made configurations
+(@pxref{Home Configuration Presets}).
+
+
+@node Secret Home Services
+@section Secret Home Services
+@cindex secret home services
+@cindex secrets, home
+@cindex SOPS, home secrets
+@cindex sops-guix
+@cindex passwords, reading from SOPS
+
+Secrets that a home environment needs, such as the password of a mail
+account, are kept encrypted in this repository and are decrypted on the
+machine by @uref{https://github.com/fishinthecalculator/sops-guix,
+sops-guix}.  @xref{Secrets}, for the overall setup: the encrypted
+files, the keys and how to add a secret.  This section describes the
+@code{(r0man guix home services sops)} module, which holds the home
+side of that setup.
+
+The module does not define a service type.  The service is
+@code{home-sops-secrets-service-type}, from the @code{(sops home
+services sops)} module of the sops-guix channel.  It runs a Shepherd
+service named @code{home-sops-secrets} that decrypts each declared
+secret with the age key in @file{~/.config/sops/age/keys.txt} and
+places the result below @file{/run/user/@var{uid}/secrets}, where
+@var{uid} is your numeric user ID.  The module described here provides
+what you pass to that service and what you need to consume its output:
+
+@itemize
+@item
+a ready-made configuration, @code{home-sops-default-configuration};
+
+@item
+the secrets it declares, currently @code{home-sops-gmail-password};
+
+@item
+a procedure, @code{home-sops-secret-command}, that turns a secret into
+a program that prints it.
+@end itemize
+
+To provision the secrets, add the service with the default
+configuration to your home environment:
+
+@lisp
+(use-modules (r0man guix home services sops)
+             (sops home services sops))
+
+(service home-sops-secrets-service-type
+         home-sops-default-configuration)
+@end lisp
+
+@quotation Note
+A secret can only be decrypted on a machine whose age key is a
+recipient of the encrypted file (@pxref{Secrets}).  Until the
+@code{home-sops-secrets} service has decrypted it, the programs
+described below fail with an error.
+@end quotation
+
+@subsubheading Using a Secret as a Password Command
+@cindex password command, from a secret
+
+Many programs do not take a password but a command that prints it:
+@code{PassCmd} in mbsync, @code{passwordeval} in msmtp.
+@code{home-sops-secret-command} builds such a command for a secret.
+Its result is a file-like object, so you can splice it wherever a
+file name in the store is accepted.
+
+This is how the @code{m1} home environment hands the same secret to
+mbsync (@pxref{Mail Home Services}) and to msmtp:
+
+@lisp
+(service home-mbsync-service-type
+         (home-mbsync-configuration
+          (pass-cmd (list home-sops-gmail-password-command))))
+
+(service home-msmtp-service-type
+         (home-msmtp-gmail-configuration
+          #:password-eval #~#$home-sops-gmail-password-command))
+@end lisp
+
+The @code{pass-cmd} field takes a list of file-like objects, whereas
+@code{#:password-eval} takes a string or a G-expression, hence the
+@code{#~#$} wrapper in the second case (@pxref{G-Expressions,,, guix,
+GNU Guix Reference Manual}).  @xref{Home Configuration Presets}, for
+@code{home-msmtp-gmail-configuration}.
+
+To use another secret, declare it, add it to the configuration of the
+service and derive its command:
+
+@lisp
+(use-modules (r0man guix home services sops)
+             (r0man guix secrets)
+             (sops home services sops)
+             (sops secrets))
+
+(define example-token
+  (sops-secret
+   (key '("example" "token"))
+   (file roman-secrets-file)
+   (permissions #o400)))
+
+(define example-token-command
+  (home-sops-secret-command example-token))
+
+(service home-sops-secrets-service-type
+         (home-sops-service-configuration
+          (secrets (list home-sops-gmail-password
+                         example-token))))
+@end lisp
+
+With this declaration the decrypted value is placed in
+@file{/run/user/@var{uid}/secrets/example/token}.
+
+@subsubheading Reference
+
+@deffn {Procedure} home-sops-secret-command secret
+Return a program, as a file-like object, that prints the decrypted
+value of the home secret @var{secret}, a @code{sops-secret} record,
+followed by a newline.
+
+The program reads
+@file{/run/user/@var{uid}/secrets/@var{file-name}}, where @var{uid} is
+the ID of the user who runs it and @var{file-name} is derived from the
+key of @var{secret}: the key @code{'("gmail" "burningswell")} gives
+@file{gmail/burningswell}.  The program is named
+@file{sops-secret-@var{file-name}} in the store, with slashes replaced
+by dashes.
+
+The program depends on no environment variable, so it also works in
+mcron jobs and Shepherd services.  It signals an error when the file
+does not exist, which is the case until the @code{home-sops-secrets}
+service has decrypted @var{secret}; @var{secret} must therefore be
+among the secrets of @code{home-sops-secrets-service-type}.
+@end deffn
+
+@defvar home-sops-gmail-password
+The @code{sops-secret} record for the password of the Gmail account
+used by mbsync and msmtp.  It is stored under the key @code{'("gmail"
+"burningswell")} of @code{roman-secrets-file}, the encrypted file that
+the @code{(r0man guix secrets)} module exports, and is provisioned with
+permissions @code{#o400}.
+@end defvar
+
+@defvar home-sops-gmail-password-command
+The program that prints @code{home-sops-gmail-password}, that is, the
+result of @code{(home-sops-secret-command home-sops-gmail-password)}.
+@end defvar
+
+@defvar home-sops-default-configuration
+A @code{home-sops-service-configuration} record whose @code{secrets}
+field lists the home secrets defined in this module, currently
+@code{home-sops-gmail-password}.  All other fields keep the defaults of
+sops-guix; in particular the age key is read from
+@file{~/.config/sops/age/keys.txt}.  Pass it as the value of
+@code{home-sops-secrets-service-type}.
+@end defvar
+
+
+@node Container Home Service
+@section Container Home Service
+@cindex container home service
+@cindex containers, home environment
+@cindex @file{~/.guix-container-home}
+
+The @code{(r0man guix home services container-home)} module provides a
+service that builds a second, smaller home environment along with your
+own and makes it available as @file{~/.guix-container-home}.  That
+environment is @code{container-home-environment} from the @code{(r0man
+guix home environments container)} module, a development setup meant to
+run inside @command{guix shell --container} (@pxref{Home
+Environments}).
+
+The service extends @code{home-files-service-type} with a single entry
+whose value is the @code{home-environment} record itself.  Guix knows
+how to build such a record, so reconfiguring your home builds the
+container home as well, and @file{~/.guix-container-home} becomes a
+symbolic link to it.  Like @file{~/.guix-home}, it contains a
+@file{profile} directory with the packages of the environment and a
+@file{files} directory with its dot files.
+
+Having the container home built ahead of time means that starting a
+container requires no evaluation and no build: a script only has to
+point @command{guix shell} at the profile.  The @command{container-run}
+script, which the Emacs service installs in @file{~/bin} together with
+@command{container-emacs} (@pxref{Emacs Home Service}), does exactly
+that.  It runs a command in a container that uses
+@file{~/.guix-container-home/profile} as its profile, exposes the
+container home as @file{~/.guix-home} and its dot files in the home
+directory, and shares @file{~/workspace} with the host:
+
+@example
+container-run bash
+container-run emacs -nw
+@end example
+
+To enable the service, add it to the @code{services} field of your
+@code{home-environment}:
+
+@lisp
+(service home-container-home-service-type)
+@end lisp
+
+@quotation Note
+The container home is part of your home generation.  It is rebuilt
+whenever its definition changes, it is rolled back together with your
+home, and it is protected from garbage collection as long as the
+generation exists.  It also makes @command{guix home reconfigure} build
+everything the container environment contains.
+@end quotation
+
+@defvar home-container-home-service-type
+This is the type of the service that builds
+@code{container-home-environment} and creates the
+@file{~/.guix-container-home} symbolic link.  It has no configuration
+record and there is nothing to configure: its value is ignored and
+defaults to @code{#f}.  To change what the container contains, edit the
+@code{(r0man guix home environments container)} module.
+@end defvar

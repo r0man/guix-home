@@ -27,6 +27,10 @@ jobs:
         # home/system modules import (r0man guix packages ...) from
         # the sister r0man-channel (guix-channel) repo.
         run: git clone --depth 1 https://github.com/r0man/guix-channel.git /tmp/r0man-channel
+      - name: Clone sops-guix channel (cross-channel build dep)
+        # system/m1.scm, home/environments/m1.scm and
+        # home/services/sops.scm import (sops ...) from sops-guix.
+        run: git clone --depth 1 https://github.com/fishinthecalculator/sops-guix.git /tmp/sops-guix
       - name: Bootstrap, configure, build, test
         run: |
           guix shell -D -f guix.scm --pure \
@@ -40,7 +44,7 @@ jobs:
               make check
             '
         env:
-          R0MAN_EXTRA_LOAD_PATH: /tmp/asahi-guix/modules:/tmp/asahi-guix/system-tests/modules:/tmp/r0man-channel/modules
+          R0MAN_EXTRA_LOAD_PATH: /tmp/asahi-guix/modules:/tmp/asahi-guix/system-tests/modules:/tmp/r0man-channel/modules:/tmp/sops-guix/modules
           GUILE_AUTO_COMPILE: fresh
       # NOTE: `make check-system` is intentionally NOT run here.
       # System tests boot a real QEMU VM via Guix marionette, which

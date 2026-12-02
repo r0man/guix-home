@@ -1,0 +1,479 @@
+@node Machines
+@chapter Machines
+@cindex machines
+@cindex installation, on specific machines
+
+This chapter records how Guix System was installed on the machines this
+channel is used on.  The steps are specific to these machines: device
+names, partition numbers, sizes and UUIDs are those of one particular
+computer, and you must adapt them to yours.  For the general procedure,
+@pxref{Manual Installation,,, guix, GNU Guix Reference Manual}.
+
+@quotation Warning
+Most commands in this chapter destroy data when they are run on the
+wrong device.  Check every device name against the output of
+@command{fdisk -l} or @command{blkid} before you run a command.
+@end quotation
+
+@menu
+* Apple Silicon MacBook::       Guix System next to macOS, with Asahi.
+* Burningswell Server::         A server with software RAID.
+@end menu
+
+@node Apple Silicon MacBook
+@section Apple Silicon MacBook
+@cindex Apple Silicon, installation
+@cindex Asahi Linux, installation
+@cindex M1, installation
+
+The @code{m1} machine is an Apple Silicon MacBook.  It runs
+@code{m1-operating-system} (@pxref{M1 Operating System}) from a LUKS
+encrypted partition that holds an LVM volume group, next to macOS.  The
+installation proceeds as follows: prepare the disk, build an
+installation image and write it to a USB stick, boot the stick, create
+and mount the file systems, and initialize the system from the booted
+image.
+
+The machine must already be able to boot Linux, that is, the
+@uref{https://asahilinux.org/, Asahi Linux} installer must have been run
+from macOS.  The installer creates what the firmware of the machine
+needs to start a third-party operating system: a small APFS container
+and an EFI system partition that holds the m1n1 boot loader in
+@file{m1n1/boot.bin} and the vendor firmware in @file{vendorfw/}.
+
+Unless stated otherwise, the commands are run as @code{root}.
+
+@menu
+* Apple Silicon Disk Layout::   Partitions, encryption and volumes.
+* Apple Silicon Installation Image::  Building the USB stick.
+* Apple Silicon File Systems::  Mounting the target and recording UUIDs.
+* Apple Silicon System Installation::  Initializing the system.
+* Apple Silicon First Boot::    What to do after the first boot.
+* Apple Silicon Troubleshooting::  Getting back in when it fails.
+@end menu
+
+@node Apple Silicon Disk Layout
+@subsection Apple Silicon Disk Layout
+@cindex disk layout, Apple Silicon
+@cindex LUKS, on Apple Silicon
+@cindex LVM, on Apple Silicon
+
+List the partitions of the internal disk:
+
+@example
+fdisk -l /dev/nvme0n1
+@end example
+
+@noindent
+On the @code{m1} machine the result looks like this once all the
+partitions exist:
+
+@example
+Device             Start       End   Sectors   Size Type
+/dev/nvme0n1p1         6    128005    128000   500M Apple Silicon boot
+/dev/nvme0n1p2    128006  24542067  24414062  93.1G Apple APFS
+/dev/nvme0n1p3  24542068  25152371    610304   2.3G Apple APFS
+/dev/nvme0n1p4  25152372  25274483    122112   477M EFI System
+/dev/nvme0n1p5  25274484 195440499 170166016 649.1G Linux filesystem
+/dev/nvme0n1p6 195440500 196050803    610304   2.3G Apple APFS
+/dev/nvme0n1p7 196050804 196172915    122112   477M EFI System
+/dev/nvme0n1p8 487241816 488552524   1310709     5G Apple Silicon recovery
+/dev/nvme0n1p9 196173056 418995455 222822400   850G Linux filesystem
+@end example
+
+The partitions have the following roles:
+
+@table @file
+@item /dev/nvme0n1p1
+@itemx /dev/nvme0n1p2
+@itemx /dev/nvme0n1p8
+The Apple boot, macOS and recovery partitions.  Never modify or delete
+them.
+
+@item /dev/nvme0n1p3
+@itemx /dev/nvme0n1p4
+@itemx /dev/nvme0n1p5
+An earlier Asahi Linux installation: its APFS container, its EFI system
+partition (labelled @samp{EFI - ASAHI}) and its root file system
+(labelled @samp{asahi-root}).
+
+@item /dev/nvme0n1p6
+@itemx /dev/nvme0n1p7
+A second APFS container and EFI system partition (labelled @samp{EFI -
+UEFI}).  The latter is the one Guix System uses; it is mounted on
+@file{/boot/efi}.
+
+@item /dev/nvme0n1p9
+The partition that holds Guix System, created in free space with the
+@samp{Linux filesystem} type.
+@end table
+
+Create the LUKS container in the Linux partition, and choose its
+passphrase.  The container uses the LUKS1 format, which GRUB can unlock:
+
+@example
+cryptsetup luksFormat --label cryptroot --type luks1 /dev/nvme0n1p9
+@end example
+
+Open the container.  Its contents are then available as
+@file{/dev/mapper/cryptroot}:
+
+@example
+cryptsetup luksOpen /dev/nvme0n1p9 cryptroot
+@end example
+
+Create an LVM physical volume in the container, and a volume group named
+@code{bombaclaat} in the physical volume:
+
+@example
+pvcreate /dev/mapper/cryptroot
+vgcreate bombaclaat /dev/mapper/cryptroot
+@end example
+
+Create a logical volume for swap, then one for the root file system that
+takes the remaining space:
+
+@example
+lvcreate --size 34G bombaclaat --name swap
+lvcreate -l 100%FREE bombaclaat --name root
+@end example
+
+Finally, create the root file system and the swap space:
+
+@example
+mkfs.ext4 -L root /dev/bombaclaat/root
+mkswap --label swap /dev/bombaclaat/swap
+@end example
+
+The names matter: @code{m1-operating-system} expects the mapped device
+@code{cryptroot} and the logical volumes @code{bombaclaat-root} and
+@code{bombaclaat-swap}.
+
+@node Apple Silicon Installation Image
+@subsection Apple Silicon Installation Image
+@cindex installation image, Apple Silicon
+@cindex USB stick, installation image
+
+The installation is done from a USB stick that boots the same operating
+system you are about to install: the image is built from
+@code{m1-operating-system}, so it comes with the Asahi kernel and boot
+loader.  Build the image on a machine that has this channel and its
+dependencies (@pxref{Installation}), from the top of the repository:
+
+@example
+guix system image -L modules --image-type=efi-raw \
+  --system=aarch64-linux modules/r0man/guix/system/m1.scm
+@end example
+
+To build the image with exactly the channel revisions the repository
+pins, instead of those of your current Guix, go through
+@command{guix time-machine} (@pxref{Invoking guix time-machine,,, guix,
+GNU Guix Reference Manual}):
+
+@example
+guix time-machine -C modules/r0man/guix/channels.scm \
+  --unsafe-channel-evaluation -- \
+  system image -L modules --image-type=efi-raw \
+  --system=aarch64-linux modules/r0man/guix/system/m1.scm
+@end example
+
+@noindent
+The @option{--unsafe-channel-evaluation} option is needed because
+@file{channels.scm} is a Guile module and not a plain list of channels
+(@pxref{Pulling the Channels}).
+
+The command prints the file name of the image in the store.  Write it to
+the USB stick, here @file{/dev/sda}:
+
+@example
+sudo dd if=/gnu/store/@dots{}-disk-image of=/dev/sda \
+  bs=4M status=progress oflag=sync
+@end example
+
+Plug the stick into the MacBook and start the machine from it.
+
+@node Apple Silicon File Systems
+@subsection Apple Silicon File Systems
+@cindex file systems, Apple Silicon
+
+In the system booted from the USB stick, open the LUKS container if it
+is not open yet (@pxref{Apple Silicon Disk Layout}), then mount the
+target file systems below @file{/mnt} and enable swap:
+
+@example
+mount /dev/bombaclaat/root /mnt
+mount --mkdir /dev/nvme0n1p7 /mnt/boot/efi
+swapon /dev/bombaclaat/swap
+@end example
+
+List the UUIDs of the partitions:
+
+@example
+blkid
+@end example
+
+@noindent
+Two of them appear in the operating system declaration: the UUID of the
+LUKS partition, @file{/dev/nvme0n1p9}, whose type is
+@code{crypto_LUKS}, and the UUID of the EFI system partition,
+@file{/dev/nvme0n1p7}, a short one such as @code{9FBE-130E}.
+
+@example
+/dev/nvme0n1p9: UUID="56b68fba-@dots{}" TYPE="crypto_LUKS" @dots{}
+/dev/nvme0n1p7: LABEL="EFI - UEFI" UUID="9FBE-130E" TYPE="vfat" @dots{}
+@end example
+
+Update them in @file{modules/r0man/guix/system/m1.scm}: the first one in
+the @code{source} field of the @code{luks-device-mapping} mapped device,
+the second one in the @code{device} field of the @file{/boot/efi} file
+system.
+
+@lisp
+(mapped-device
+ (source (uuid "56b68fba-21cb-49b5-ac44-84dc382f3426"))
+ (target "cryptroot")
+ (type luks-device-mapping))
+
+(file-system
+  (mount-point "/boot/efi")
+  (device (uuid "9FBE-130E" 'fat32))
+  (type "vfat"))
+@end lisp
+
+@node Apple Silicon System Installation
+@subsection Apple Silicon System Installation
+@cindex system installation, Apple Silicon
+
+With the target mounted on @file{/mnt}, initialize the system from a
+checkout of this repository:
+
+@example
+guix system init -L modules --system=aarch64-linux \
+  modules/r0man/guix/system/m1.scm /mnt
+@end example
+
+@noindent
+Or, with the pinned channel revisions:
+
+@example
+guix time-machine -C modules/r0man/guix/channels.scm \
+  --unsafe-channel-evaluation -- \
+  system init -L modules --system=aarch64-linux \
+  modules/r0man/guix/system/m1.scm /mnt
+@end example
+
+This copies the system to @file{/mnt} and installs the boot loader on
+the EFI system partition (@pxref{Invoking guix system,,, guix, GNU Guix
+Reference Manual}).  When it is done, disable swap and unmount the file
+systems before you restart the machine:
+
+@example
+swapoff /dev/bombaclaat/swap
+umount /mnt/boot/efi
+umount /mnt
+@end example
+
+@node Apple Silicon First Boot
+@subsection Apple Silicon First Boot
+@cindex first boot, Apple Silicon
+
+Remove the USB stick and start the machine.  You are asked for the
+passphrase of the LUKS container during boot.
+
+The freshly installed system has no passwords.  Log in as @code{root} on
+a virtual terminal, and set a password for @code{root} and for the
+@code{roman} account (@pxref{After System Installation,,, guix, GNU Guix
+Reference Manual}):
+
+@example
+passwd
+passwd roman
+@end example
+
+The home environment is deployed by the system itself, through
+@code{guix-home-service-type}, so the user's services start at the first
+login.  Two things remain to be done by hand:
+
+@itemize
+@item
+Create or restore the age keys of the machine.  Until they are in
+place, the services that depend on secrets do not start: the GitHub
+Actions runners on the system side, the mail password on the home side
+(@pxref{Secret Keys}).
+
+@item
+Clone this repository and set up the channels (@pxref{Installation}), so
+that you can reconfigure the system from now on (@pxref{Getting
+Started}).
+@end itemize
+
+@node Apple Silicon Troubleshooting
+@subsection Apple Silicon Troubleshooting
+@cindex troubleshooting, Apple Silicon
+
+@table @asis
+@item The installed system does not boot
+Boot the USB stick again, then open the encrypted container, activate
+the volume group and mount the file systems to inspect or repair the
+installation:
+
+@example
+cryptsetup luksOpen /dev/nvme0n1p9 cryptroot
+vgchange -ay bombaclaat
+mount /dev/bombaclaat/root /mnt
+mount --mkdir /dev/nvme0n1p7 /mnt/boot/efi
+@end example
+
+@noindent
+From there you can run @command{guix system init} again
+(@pxref{Apple Silicon System Installation}).
+
+@item A reconfiguration breaks the system
+Every @command{guix system reconfigure} creates a new generation and
+keeps the previous ones.  Select an older generation in the GRUB menu,
+or switch back with @command{guix system roll-back} (@pxref{Invoking
+guix system,,, guix, GNU Guix Reference Manual}).
+
+@item You want to try a change without risking the installation
+Build the system first, which catches errors in the declaration without
+changing anything:
+
+@example
+guix system -L modules build modules/r0man/guix/system/m1.scm
+@end example
+
+@noindent
+To go further, boot the variant for virtual machines (@pxref{M1 Runner
+VM Operating System}), or install the variant for a spare partition
+(@pxref{M1 Test Operating System}).
+
+@item The UUIDs do not match
+When the system stops in the initial RAM disk because it waits for a
+device, compare the output of @command{blkid} with the UUIDs in the
+operating system declaration (@pxref{Apple Silicon File Systems}).
+@end table
+
+@node Burningswell Server
+@section Burningswell Server
+@cindex Burningswell server, installation
+@cindex software RAID, installation
+@cindex rescue system, installation from
+
+The Burningswell server is a hosted x86_64 machine with two disks,
+@file{/dev/sda} and @file{/dev/sdb}, combined into a RAID 1 array.  Guix
+System is installed from the rescue system of the hosting provider, a
+Debian-based system reached over SSH.
+
+@quotation Note
+This channel provides a home environment for servers
+(@pxref{Home Environments}), but it does not currently contain the
+@code{operating-system} declaration of this machine.  In the commands
+below, @var{file} stands for the file that contains it and
+@var{directory} for the directory of the modules it imports.
+@end quotation
+
+@menu
+* Burningswell Disk Setup::     Partitions, RAID and file systems.
+* Burningswell Installation::   Installing from the rescue system.
+* Burningswell Troubleshooting::  Dealing with existing RAID arrays.
+@end menu
+
+@node Burningswell Disk Setup
+@subsection Burningswell Disk Setup
+@cindex disk layout, Burningswell server
+
+Boot the rescue system and log in as @code{root}.  Give both disks the
+same layout: a GPT partition table, a small BIOS boot partition for
+GRUB, and a partition that takes the rest of the disk and is flagged as
+a RAID member.
+
+@example
+for device in /dev/sda /dev/sdb ; do
+    parted $device --script -- mklabel gpt
+    parted $device --script -- mkpart primary 0MB 2MB
+    parted $device --script -- set 1 bios_grub
+    parted $device --script -- mkpart primary ext4 2MB -1
+    parted $device --script -- set 2 raid on
+    parted $device --script -- print
+done
+@end example
+
+Create the RAID 1 array from the second partition of each disk, and
+check its state:
+
+@example
+yes | mdadm --create --level=1 --metadata=1.2 --raid-devices=2 \
+  /dev/md0 /dev/sda2 /dev/sdb2
+cat /proc/mdstat
+@end example
+
+Create the root file system on the array and mount it:
+
+@example
+mkfs.ext4 -L root /dev/md0
+mount /dev/md0 /mnt
+@end example
+
+@node Burningswell Installation
+@subsection Burningswell Installation
+@cindex system installation, Burningswell server
+
+Install Guix on the rescue system with its package manager:
+
+@example
+apt-get install guix
+@end example
+
+Copy or clone the repository that holds the operating system declaration
+to the rescue system.  From its top directory, build the system first,
+to catch errors before anything is written to the disks, then initialize
+it on the mounted file system:
+
+@example
+guix system build -L @var{directory} @var{file}
+guix system init -L @var{directory} @var{file} /mnt
+@end example
+
+@noindent
+Restart the machine into the installed system when
+@command{guix system init} has finished.
+
+You can try the declaration beforehand on your own computer, in a
+virtual machine.  Build an image in the QCOW2 format; the command prints
+the name of the image in the store.  Boot it, here from a copy named
+@file{burningswell.qcow2}:
+
+@example
+guix system image -L @var{directory} -t qcow2 @var{file}
+qemu-system-x86_64 \
+    -snapshot \
+    -nic user,model=virtio-net-pci \
+    -enable-kvm -m 2048 \
+    -device virtio-blk,drive=myhd \
+    -drive if=none,file=burningswell.qcow2,id=myhd
+@end example
+
+@noindent
+This virtual machine has a single disk, so it tests the system and its
+services, but not the RAID set-up.
+
+@node Burningswell Troubleshooting
+@subsection Burningswell Troubleshooting
+@cindex troubleshooting, Burningswell server
+
+The rescue system may assemble an array from a previous installation,
+which keeps the partitions busy.  Stop it before you repartition the
+disks:
+
+@example
+mdadm --stop /dev/md0
+cat /proc/mdstat
+@end example
+
+When a partition has been a member of an array before, erase the old
+RAID metadata, or @command{mdadm --create} finds it again:
+
+@example
+mdadm --misc --zero-superblock /dev/sda2
+mdadm --misc --zero-superblock /dev/sdb2
+@end example

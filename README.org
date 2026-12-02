@@ -1,43 +1,52 @@
-* My Guix Home
+* r0man Guix Home
 
 [[https://github.com/r0man/guix-home/actions/workflows/test.yml][https://github.com/r0man/guix-home/actions/workflows/test.yml/badge.svg]]
 [[https://github.com/r0man/guix-home/actions/workflows/build.yml][https://github.com/r0man/guix-home/actions/workflows/build.yml/badge.svg]]
+[[https://github.com/r0man/guix-home/actions/workflows/pages.yml][https://github.com/r0man/guix-home/actions/workflows/pages.yml/badge.svg]]
 
 [[https://guix.gnu.org/static/blog/img/gnu-guix-a-frogs-dream.jpg]]
 
+A [[https://guix.gnu.org][GNU Guix]] channel with my Guix Home and Guix System configuration:
+home environments, home service types and operating systems, mainly for
+an Apple Silicon MacBook running Asahi Linux.
+
+** Documentation
+
+The [[https://r0man.github.io/guix-home/][r0man Guix Home Reference Manual]] describes how to install and use
+the channel, and documents every home environment, service type and
+configuration record.
+
 ** Installation
 
-Configure the Guix channels.
+Add the channel to =~/.config/guix/channels.scm= and run =guix pull=.
+Its dependencies are fetched automatically.
 
-#+begin_src shell
-  mkdir -p ~/.config/guix/
-  rm -f ~/.config/guix/channels.scm
-  ln -s "$(pwd)/modules/r0man/guix/channels.scm" ~/.config/guix/channels.scm
+#+begin_src scheme
+  (cons (channel
+          (name 'r0man-home)
+          (url "https://github.com/r0man/guix-home")
+          (branch "main")
+          (introduction
+           (make-channel-introduction
+            "fdf26126b62dd922620ef3ce922b71180e57f455"
+            (openpgp-fingerprint
+             "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199"))))
+        %default-channels)
 #+end_src
 
-** Usage
+See the [[https://r0man.github.io/guix-home/Installation.html][Installation]] chapter for the other way, which uses the pinned
+channel list of this repository, and [[https://r0man.github.io/guix-home/Getting-Started.html][Getting Started]] for the commands
+that reconfigure a home environment or the system.
 
-Pull latest channel updates.
+** Reading the manual locally
 
-#+begin_src shell
-  guix pull --unsafe-channel-evaluation
-#+end_src
-*** M1
-
-Reconfigure the system.
+The manual is built from the Texinfo sources in =doc/=.
 
 #+begin_src shell
-  sudo ~/.config/guix/current/bin/guix system -L modules reconfigure modules/r0man/guix/system/m1.scm
+  guix shell -D -f guix.scm
+  ./bootstrap && ./configure
+  make -C doc info html
+  info -f doc/r0man-guix-home.info
 #+end_src
 
-Reconfigure the home environment.
-
-#+begin_src shell
-  guix home -L modules reconfigure modules/r0man/guix/home/environments/m1.scm
-#+end_src
-
-Build the system with time machine.
-
-#+begin_src shell
-  guix time-machine -C modules/r0man/guix/channels.scm --unsafe-channel-evaluation -- system build -L modules modules/r0man/guix/system/m1.scm
-#+end_src
+The HTML version is in =doc/r0man-guix-home.html/index.html=.

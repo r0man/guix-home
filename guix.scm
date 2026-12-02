@@ -11,6 +11,7 @@
 ;;   * `guile-asahi-guix`  -> (asahi guix ...) plus the asahi extensions
 ;;                            to (gnu ...) and (guix ...)
 ;;   * `guile-r0man-channel` -> (r0man guix packages ...) and friends
+;;   * `guile-sops-guix`   -> (sops ...), the sops-guix channel
 ;;
 ;; A local checkout can still be substituted at build time via
 ;; R0MAN_EXTRA_LOAD_PATH, which `pre-inst-env` honours:
@@ -94,7 +95,7 @@ isn't available — for example inside @code{guix shell --container
       (license license:gpl3+))))
 
 (define-public guile-r0man-channel
-  (let ((commit "86640e3a324b4b39619a5d833931e6980251b01b")
+  (let ((commit "6c7efe1663fe8a16b32da861b4e570dab62d104c")
         (revision "0"))
     (package
       (name "guile-r0man-channel")
@@ -107,7 +108,7 @@ isn't available — for example inside @code{guix shell --container
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "038aarg23jygkwwpl6cnsaqxvkhp4gya5hnnbixfsvissgr80vii"))))
+          (base32 "0n2y97v9lghp04jvlc88k1cwnj0vdgg5rky1x41xfplsr1845bi1"))))
       (build-system copy-build-system)
       (arguments
        `(#:install-plan
@@ -119,6 +120,34 @@ input where the channel mechanism isn't available.")
       (home-page "https://github.com/r0man/guix-channel")
       (license license:gpl3+))))
 
+;; Keep the URL in sync with `sops-guix-channel' in
+;; modules/r0man/guix/channels.scm.
+(define-public guile-sops-guix
+  (let ((commit "c3045852cec9e1d4ffa125661789ed22a673cffb")
+        (revision "0"))
+    (package
+      (name "guile-sops-guix")
+      (version (git-version "0" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/fishinthecalculator/sops-guix.git")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "06qnm70spfwwjwdjrngp7qi74ps6zqabyg0mlaly58wlcvri7kd7"))))
+      (build-system copy-build-system)
+      (arguments
+       `(#:install-plan
+         '(("modules/sops" "share/guile/site/3.0/sops"))))
+      (synopsis "sops-guix channel modules as a Guix package")
+      (description "Provides the @code{(sops …)} Guile modules from the
+sops-guix channel, packaged for use as a dev-shell input where the
+channel mechanism isn't available.")
+      (home-page "https://github.com/fishinthecalculator/sops-guix")
+      (license license:gpl3+))))
+
 (define-public guile-r0man-home
   (package
     (name "guile-r0man-home")
@@ -128,9 +157,11 @@ input where the channel mechanism isn't available.")
       (dirname (current-filename))
       #:recursive? #t
       #:select?
+      ;; Match whole file names: a substring match on ".git" would
+      ;; also drop files such as ".gitkeep", which Makefile.am lists.
       (λ (file stat)
-        (not (any (lambda (s) (string-contains file s))
-                  (list ".git" ".dir-locals.el" "guix.scm"))))))
+        (not (member (basename file)
+                     (list ".git" ".dir-locals.el" "guix.scm"))))))
     (build-system gnu-build-system)
     (native-inputs
      (list autoconf
@@ -140,6 +171,7 @@ input where the channel mechanism isn't available.")
            guile-next
            guile-nonguix
            guile-r0man-channel
+           guile-sops-guix
            guix
            pkg-config
            texinfo))

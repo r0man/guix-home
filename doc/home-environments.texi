@@ -1,0 +1,513 @@
+@node Home Environments
+@chapter Home Environments
+@cindex home environments
+@cindex environments, provided by this channel
+
+A @dfn{home environment} is a @code{home-environment} record: a list of
+packages and a list of services that together describe a user's
+programs and configuration files (@pxref{Declaring the Home
+Environment,,, guix, GNU Guix Reference Manual}).  This channel defines
+three of them, in the modules below
+@code{(r0man guix home environments)}:
+
+@table @code
+@item m1-home-environment
+The full desktop environment of an Apple Silicon MacBook.
+
+@item server-home-environment
+The same development tools without the desktop, for machines that are
+used over SSH.
+
+@item container-home-environment
+A small environment for Clojure development in a container.
+@end table
+
+Each module exports its environment as a variable and also evaluates to
+it, so you can both import the module from Scheme code and pass its file
+to @command{guix home} (@pxref{Applying a Home Environment}).
+
+The sections below list what each environment is made of.  The tables
+give, for every service, where its value comes from and where it is
+documented.  Services whose type is defined by this channel are
+described in @ref{Home Services}; services whose type comes from Guix
+and whose value is a preset from this channel are described in
+@ref{Home Configuration Presets}.
+
+@menu
+* M1 Home Environment::         The desktop environment of the MacBook.
+* Server Home Environment::     Development tools for headless machines.
+* Container Home Environment::  A minimal environment for containers.
+* Deriving a Home Environment::  Inheriting from one of the above.
+* Build Manifest::              Building everything with one manifest.
+@end menu
+
+@node M1 Home Environment
+@section M1 Home Environment
+@cindex M1, home environment
+@cindex MacBook, home environment
+@cindex desktop, home environment
+
+The @code{(r0man guix home environments m1)} module defines the home
+environment of the author's MacBook, an @code{aarch64-linux} machine
+running Asahi Linux (@pxref{Machines}).  It is a complete desktop: three
+Wayland compositors and an X11 window manager, a terminal, a browser,
+Emacs, mail, sound, and the tools for several programming languages and
+coding agents.
+
+@example
+guix home -L modules reconfigure modules/r0man/guix/home/environments/m1.scm
+@end example
+
+The operating system of the MacBook includes this environment as well,
+so @command{guix system reconfigure} deploys it too
+(@pxref{Reconfiguring the System}).
+
+@defvar m1-home-environment
+The home environment of the MacBook.  Its @code{packages} field is the
+concatenation of @code{packages-base}, @code{packages-desktop} and
+@code{packages-aarch64} (@pxref{Package Lists}).  Its @code{services}
+field contains the services listed below.
+@end defvar
+
+The following services have a type that this channel defines.  Unless
+the description says otherwise, they are instantiated with their default
+value.
+
+@table @code
+@item home-btop-service-type
+@itemx home-environment-service-type
+@itemx home-fzf-service-type
+@itemx home-nix-service-type
+The btop system monitor (@pxref{Btop Home Service}), the user's
+environment variables (@pxref{Environment Home Service}), the fzf fuzzy
+finder with its Bash integration (@pxref{Fzf Home Service}), and the
+configuration of the Nix package manager (@pxref{Nix Home Service}).
+
+@item home-git-service-type
+Git and its configuration.  @xref{Git Home Service}.
+
+@item home-emacs-service-type
+Emacs, its packages and its initialization files.  @xref{Emacs Home
+Service}.
+
+@item home-clojure-service-type
+@itemx home-common-lisp-service-type
+@itemx home-guile-service-type
+Tools and configuration files for Clojure (@pxref{Clojure Home
+Service}), for Common Lisp with SBCL (@pxref{Common Lisp Home Service}),
+and for Guile (@pxref{Guile Home Service}).
+
+@item home-claude-code-service-type
+@itemx home-eca-service-type
+@itemx home-pi-service-type
+The Claude Code, ECA and pi coding agents.  @xref{Claude Code Home
+Service}, @ref{ECA Home Service}, and @ref{Pi Home Service}.
+
+@item home-hyprland-service-type
+@itemx home-sway-service-type
+@itemx home-waybar-service-type
+@itemx home-wofi-service-type
+@itemx home-rofi-service-type
+@itemx home-i3status-service-type
+The Hyprland and Sway compositors (@pxref{Hyprland Home Service}, and
+@ref{Sway Home Service}), the Waybar and i3status status bars
+(@pxref{Waybar Home Service}, and @ref{i3status Home Service}), and the
+Wofi and Rofi launchers (@pxref{Wofi Home Service}, and @ref{Rofi Home
+Service}).
+
+@item home-niri-service-type
+The niri compositor.  Its value is a @code{home-niri-configuration}
+whose @code{config-file} field is the machine-specific file
+@file{home/files/niri/config-m1.kdl} and whose
+@code{common-config-file} field is @file{home/files/niri/config-common.kdl}.
+@xref{Niri Home Service}.
+
+@item home-ghostty-service-type
+@itemx home-librewolf-service-type
+@itemx home-playerctl-service-type
+The configuration of the Ghostty terminal emulator (@pxref{Ghostty Home
+Service}), the LibreWolf web browser (@pxref{LibreWolf Home Service}),
+and playerctl with its daemon (@pxref{Playerctl Home Service}).
+
+@item home-stumpwm-service-type
+@itemx home-x11-custom-service-type
+The StumpWM window manager (@pxref{StumpWM Home Service}), and the X11
+resource and session files with the X11 utilities (@pxref{X11 Home
+Service}).
+
+@item home-mbsync-service-type
+Mail synchronization with mbsync.  Its value is a
+@code{home-mbsync-configuration} whose @code{pass-cmd} field is
+@code{(list home-sops-gmail-password-command)}, so that the password is
+read from a SOPS secret.  @xref{Mail Home Services}.
+@end table
+
+The following services have a type that comes from another channel and
+a value that this channel provides.
+
+@table @code
+@item home-bash-service-type
+Bash, with @code{home-bash-default-configuration}.  @xref{Bash Preset}.
+
+@item home-batsignal-service-type
+Battery notifications, with
+@code{home-batsignal-default-configuration}.  @xref{Power Management
+Preset}.
+
+@item home-channels-service-type
+The channel file of @command{guix pull}, with
+@code{home-channels-default-list}.  @xref{Channels Preset}.
+
+@item home-gpg-agent-service-type
+The GnuPG agent with a graphical PIN entry program, with
+@code{home-gpg-gtk-configuration}.  @xref{GnuPG Preset}.
+
+@item home-msmtp-service-type
+Outgoing mail with msmtp.  The value is the result of calling
+@code{home-msmtp-gmail-configuration} with a @code{#:password-eval}
+argument that runs @code{home-sops-gmail-password-command}.
+@xref{Msmtp Preset}.
+
+@item home-openssh-service-type
+The OpenSSH client configuration, with
+@code{home-openssh-default-configuration}.  @xref{OpenSSH Preset}.
+
+@item home-sops-secrets-service-type
+The service from the @code{sops-guix} channel that decrypts secrets
+for the user, with @code{home-sops-default-configuration}.
+@xref{Secret Home Services}, and @ref{Secrets}.
+
+@item home-xdg-mime-applications-service-type
+Default applications and desktop entries, with
+@code{home-xdg-mime-applications-default-configuration}.  @xref{XDG
+Preset}.
+@end table
+
+The remaining services are used with their default value.
+
+@table @code
+@item home-tmux-services
+Not a service type but a list of two services, spliced into the list;
+it installs tmux and @file{~/.tmux.conf}.  @xref{Tmux Preset}.
+
+@item home-dbus-service-type
+@itemx home-unclutter-service-type
+@itemx home-x11-service-type
+The D-Bus session bus, hiding of the idle mouse pointer, and the
+service that checks whether X11 is running, which services that need a
+display depend on (@pxref{Desktop Home Services,,, guix, GNU Guix
+Reference Manual}).
+
+@item home-pipewire-service-type
+PipeWire.  This is the service type of the same name from the
+@code{(asahi guix home services sound)} module of the @code{asahi}
+channel, not the one from Guix.
+
+@item home-ssh-agent-service-type
+The OpenSSH agent (@pxref{Secure Shell,,, guix, GNU Guix Reference
+Manual}).
+
+@item home-xdg-user-directories-service-type
+The XDG user directories such as @file{~/Downloads} (@pxref{XDG Home
+Services,,, guix, GNU Guix Reference Manual}).
+@end table
+
+@node Server Home Environment
+@section Server Home Environment
+@cindex server, home environment
+@cindex headless machines, home environment
+
+The @code{(r0man guix home environments server)} module defines a home
+environment for machines without a display.  It has the shell, Emacs,
+Git, the programming language tools, the coding agents and mail of the
+MacBook environment, and leaves out everything graphical.  It imports
+no modules from the @code{asahi} channel.
+
+@example
+guix home -L modules reconfigure \
+  modules/r0man/guix/home/environments/server.scm
+@end example
+
+@defvar server-home-environment
+The home environment for servers.  Its @code{packages} field is
+@code{packages-base} (@pxref{Package Lists}).  Its @code{services} field
+contains the services listed below.
+@end defvar
+
+The following services have a type that this channel defines and are
+instantiated with their default value.
+
+@table @code
+@item home-btop-service-type
+@itemx home-environment-service-type
+@itemx home-fzf-service-type
+@itemx home-nix-service-type
+@xref{Btop Home Service}, @ref{Environment Home Service}, @ref{Fzf Home
+Service}, and @ref{Nix Home Service}.
+
+@item home-git-service-type
+@xref{Git Home Service}.
+
+@item home-emacs-service-type
+@xref{Emacs Home Service}.
+
+@item home-clojure-service-type
+@itemx home-common-lisp-service-type
+@itemx home-guile-service-type
+@xref{Clojure Home Service}, @ref{Common Lisp Home Service}, and
+@ref{Guile Home Service}.
+
+@item home-claude-code-service-type
+@itemx home-eca-service-type
+@itemx home-pi-service-type
+@xref{Claude Code Home Service}, @ref{ECA Home Service}, and @ref{Pi
+Home Service}.
+
+@item home-ghostty-terminfo-service-type
+The terminfo entries of the Ghostty terminal emulator, without Ghostty
+itself, so that programs on the server work when you log in from a
+Ghostty window.  @xref{Ghostty Terminfo Home Service}.
+
+@item home-mbsync-service-type
+Mail synchronization.  With the default value, the password is read with
+the @command{pass} password manager rather than from a SOPS secret.
+@xref{Mail Home Services}.
+@end table
+
+The following services have a type that comes from Guix and a value
+that this channel provides.
+
+@table @code
+@item home-bash-service-type
+With @code{home-bash-default-configuration}.  @xref{Bash Preset}.
+
+@item home-channels-service-type
+With @code{home-channels-default-list}.  @xref{Channels Preset}.
+
+@item home-gpg-agent-service-type
+With @code{home-gpg-tty-configuration}, which asks for the passphrase
+on the terminal.  @xref{GnuPG Preset}.
+
+@item home-msmtp-service-type
+With @code{home-msmtp-default-configuration}, which reads the password
+with @command{pass}.  @xref{Msmtp Preset}.
+
+@item home-openssh-service-type
+With @code{home-openssh-default-configuration}.  @xref{OpenSSH Preset}.
+@end table
+
+The remaining services are used with their default value.
+
+@table @code
+@item home-tmux-services
+The list of services that sets up tmux.  @xref{Tmux Preset}.
+
+@item home-dbus-service-type
+The D-Bus session bus (@pxref{Desktop Home Services,,, guix, GNU Guix
+Reference Manual}).
+
+@item home-ssh-agent-service-type
+The OpenSSH agent (@pxref{Secure Shell,,, guix, GNU Guix Reference
+Manual}).
+@end table
+
+Unlike the MacBook environment, this one does not include
+@code{home-sops-secrets-service-type}; it uses no SOPS secrets.
+
+@node Container Home Environment
+@section Container Home Environment
+@cindex container, home environment
+@cindex Clojure, development container
+
+The @code{(r0man guix home environments container)} module defines a
+minimal home environment for Clojure development, meant to be started
+with @command{guix home container} rather than applied to a real home
+directory:
+
+@example
+guix home -L modules container \
+  modules/r0man/guix/home/environments/container.scm
+@end example
+
+@noindent
+@xref{Testing Changes}, for the options that give the container access
+to the network, to sound, to a display and to the SSH agent.
+
+Because a container starts with nothing but what the environment
+declares, this environment brings its own basic tools instead of using
+@code{packages-base}.
+
+@defvar container-home-environment
+The home environment for containers.  Its @code{packages} field is the
+list below followed by @code{home-bash-packages} (@pxref{Bash Preset}):
+
+@table @asis
+@item Basic tools
+@code{coreutils}, @code{diffutils}, @code{findutils}, @code{grep},
+@code{sed}, @code{which}, @code{less}, @code{gnu-make},
+@code{inetutils}, @code{glibc-locales} and @code{libvterm}.
+
+@item Network and security
+@code{curl}, @code{openssh}, @code{gnupg} and @code{nss-certs}.
+
+@item Development
+@code{git}, @code{guix}, @code{ripgrep}, @code{fd}, @code{jq},
+@code{beads}, @code{clojure-tools-bin-latest} and @code{graalvm-ce}.
+
+@item Fonts
+@code{font-google-noto} and @code{font-inconsolata}.
+@end table
+
+Its @code{services} field contains the services listed below.
+@end defvar
+
+The following services have a type that this channel defines and are
+instantiated with their default value.
+
+@table @code
+@item home-environment-service-type
+@itemx home-fzf-service-type
+@xref{Environment Home Service}, and @ref{Fzf Home Service}.
+
+@item home-git-service-type
+@xref{Git Home Service}.
+
+@item home-emacs-service-type
+@xref{Emacs Home Service}.
+
+@item home-clojure-service-type
+@xref{Clojure Home Service}.
+
+@item home-claude-code-service-type
+@xref{Claude Code Home Service}.
+@end table
+
+The other services come from Guix.
+
+@table @code
+@item home-bash-service-type
+With @code{home-bash-default-configuration}.  @xref{Bash Preset}.
+
+@item home-openssh-service-type
+With @code{home-openssh-default-configuration}.  @xref{OpenSSH Preset}.
+
+@item home-ssh-agent-service-type
+The OpenSSH agent, with its default value (@pxref{Secure Shell,,, guix,
+GNU Guix Reference Manual}).
+
+@item home-tmux-services
+The list of services that sets up tmux.  @xref{Tmux Preset}.
+@end table
+
+This environment is not related to
+@code{home-container-home-service-type}, a service that builds a home
+environment and links it at @file{~/.guix-container-home}
+(@pxref{Container Home Service}).
+
+@node Deriving a Home Environment
+@section Deriving a Home Environment
+@cindex home environment, inheriting
+@cindex inheriting, from a home environment
+@cindex customizing, a home environment
+
+The environments are records, so you can create a variant of one with
+@code{inherit} and replace the fields you want to change.  This is the
+recommended way to build on them: you keep receiving the author's
+changes and state only your differences.
+
+The @code{services} field is a plain list.  Use @code{modify-services}
+to change the value of a service or to delete one (@pxref{Service
+Reference,,, guix, GNU Guix Reference Manual}), and @code{append} or
+@code{cons} to add more.  The accessors
+@code{home-environment-packages} and
+@code{home-environment-user-services} from @code{(gnu home)} return the
+fields of the environment you inherit from.
+
+The example below derives an environment from the server environment.
+It adds a package, sets a different Git identity, turns off commit
+signing, and removes the mail services:
+
+@lisp
+(use-modules (gnu home)
+             (gnu home services mail)
+             (gnu packages emacs)
+             (gnu services)
+             (r0man guix home environments server)
+             (r0man guix home services git)
+             (r0man guix home services mbsync))
+
+(home-environment
+  (inherit server-home-environment)
+  (packages
+   (cons emacs-minimal
+         (home-environment-packages server-home-environment)))
+  (services
+   (modify-services (home-environment-user-services
+                     server-home-environment)
+     (delete home-mbsync-service-type)
+     (delete home-msmtp-service-type)
+     (home-git-service-type
+      config => (home-git-configuration
+                 (inherit config)
+                 (user-name "Ada Lovelace")
+                 (user-email "ada@@example.org")
+                 (gpg-sign? #f))))))
+@end lisp
+
+Save this as @file{home.scm} and pass it to @command{guix home} as
+usual.  If you work from a checkout rather than from the pulled
+channel, add @option{-L} with the checkout's @file{modules} directory
+(@pxref{Using a Checkout}).
+
+@quotation Warning
+When you derive from one of these environments, go through its services
+and override what is personal.  In particular:
+
+@itemize
+@item
+@code{home-openssh-default-configuration} adds the author's SSH public
+key to @file{~/.ssh/authorized_keys}, which lets the author log in to
+your account.  Replace its @code{authorized-keys} field
+(@pxref{OpenSSH Preset}).
+
+@item
+The default @code{home-git-configuration} contains the author's name,
+e-mail address and signing key (@pxref{Git Home Service}).
+
+@item
+The msmtp presets and the default @code{home-mbsync-configuration}
+describe the author's mail account (@pxref{Msmtp Preset}, and @ref{Mail
+Home Services}).
+
+@item
+In the MacBook environment, @code{home-sops-default-configuration}
+refers to a secrets file that only the author's keys can decrypt
+(@pxref{Secrets}).
+@end itemize
+@end quotation
+
+@node Build Manifest
+@section Build Manifest
+@cindex manifest, of the channel
+@cindex @file{.guix/manifest.scm}
+@cindex building, everything
+
+The file @file{.guix/manifest.scm} at the top of the repository is a
+manifest with two entries, @code{m1-home-environment} and
+@code{m1-operating-system} (@pxref{Writing Manifests,,, guix, GNU Guix
+Reference Manual}).
+
+Home environments and operating systems are objects that Guix knows how
+to build, so the manifest can be given to @command{guix build}.  The
+command below builds both entries without installing anything:
+
+@example
+guix build -L modules -m .guix/manifest.scm
+@end example
+
+@noindent
+This is equivalent to running @command{guix home build} on
+@file{home/environments/m1.scm} and @command{guix system build} on
+@file{system/m1.scm} (@pxref{Testing Changes}).  The manifest does not
+cover the server and container environments; build those with
+@command{guix home build}.

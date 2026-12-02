@@ -1,0 +1,288 @@
+@node Introduction
+@chapter Introduction
+@cindex introduction
+@cindex purpose, of this channel
+
+r0man Guix Home is a GNU@tie{}Guix @dfn{channel} that holds one person's
+complete Guix Home and Guix System configuration (@pxref{Channels,,,
+guix, GNU Guix Reference Manual}).  Its main target is an Apple Silicon
+MacBook running @uref{https://asahilinux.org, Asahi Linux} with Guix
+System; it also defines a home environment for servers and a small one
+meant to run in containers.
+
+The repository is a personal configuration first: many defaults, such as
+the Git identity or the mail account, are those of its author.  Still,
+most of the code is written so that you can reuse it from your own
+configuration:
+
+@itemize
+@item
+@dfn{Home service types} such as @code{home-btop-service-type} or
+@code{home-emacs-service-type}, each with a configuration record whose
+fields you can override (@pxref{Home Services}).
+
+@item
+@dfn{Presets}, which are ready-made configuration values for service
+types that Guix itself provides, such as
+@code{home-bash-default-configuration} (@pxref{Home Configuration
+Presets}).
+
+@item
+Complete @dfn{home environments} that you can instantiate as is or
+inherit from (@pxref{Home Environments}).
+
+@item
+Operating system declarations and system services for the same machines
+(@pxref{System Configuration}).
+@end itemize
+
+If you are new to Guix Home, start by reading its introduction in the
+Guix manual (@pxref{Home Configuration,,, guix, GNU Guix Reference
+Manual}); this manual assumes that you know what a
+@code{home-environment} and a service type are.
+
+@menu
+* Source Tree Layout::          Where things live in the repository.
+* Module Conventions::          The three shapes a home module takes.
+* Channel Dependencies::        The other channels this one builds on.
+* Manual Overview::             How this manual is organized.
+* Licensing::                   Terms for the code and for this manual.
+@end menu
+
+@node Source Tree Layout
+@section Source Tree Layout
+@cindex source tree layout
+@cindex directory layout
+@cindex modules, organization of
+
+The channel's Guile modules live in the @file{modules} directory of the
+repository, as declared in its @file{.guix-channel} file
+(@pxref{Package Modules in a Sub-directory,,, guix, GNU Guix Reference
+Manual}).  All of them are in the @code{(r0man guix @dots{})} name
+space, below @file{modules/r0man/guix}:
+
+@table @file
+@item channels.scm
+The @code{(r0man guix channels)} module, which defines the channels the
+configuration is built from (@pxref{Installation}).
+
+@item home/
+Presets: modules that export configuration values, package lists and
+service lists for use with service types that Guix provides
+(@pxref{Home Configuration Presets}).
+
+@item home/services/
+Home service types defined by this channel, one module per program
+(@pxref{Home Services}).
+
+@item home/environments/
+Complete @code{home-environment} declarations: @file{m1.scm},
+@file{server.scm} and @file{container.scm} (@pxref{Home Environments}).
+
+@item home/files/
+The configuration files (``dot files''), scripts and other data that the
+home modules refer to with @code{local-file}.
+
+@item system/
+@code{operating-system} declarations, from a common base up to the
+MacBook (@pxref{System Configuration}).
+
+@item system/services/
+System service definitions that the operating systems compose
+(@pxref{System Configuration}).
+
+@item deploy/
+Machine lists for @command{guix deploy} (@pxref{Deployment}).
+
+@item secrets.scm
+@itemx secrets/
+The @code{(r0man guix secrets)} module and the SOPS-encrypted files it
+refers to (@pxref{Secrets}).
+
+@item tests.scm
+@itemx tests/
+@itemx build/
+Support code for the test suite: a minimal operating system for tests
+that boot a virtual machine, and the modules those tests use
+(@pxref{Contributing}).
+@end table
+
+Outside of @file{modules}, the top-level @file{tests} directory contains
+the test files themselves, @file{.guix/manifest.scm} is a manifest of
+everything that is worth building (@pxref{Build Manifest}), and
+@file{doc} contains the source of this manual.
+
+@node Module Conventions
+@section Module Conventions
+@cindex module conventions
+@cindex conventions, for home modules
+@cindex patterns, of home modules
+
+A module that contributes to a home environment follows one of three
+conventions.  Knowing which one a module follows tells you how to use
+what it exports.
+
+@table @asis
+@item Service type with a configuration record
+@cindex service type, convention
+This is the shape of the modules in @file{home/services/}.  A module
+@code{(r0man guix home services @var{name})} exports a service type,
+@code{home-@var{name}-service-type}, and a record type,
+@code{home-@var{name}-configuration}, that is the service's value.  The
+service type extends the essential home services---usually
+@code{home-files-service-type} to install configuration files and
+@code{home-profile-service-type} to install packages
+(@pxref{Essential Home Services,,, guix, GNU Guix Reference Manual}).
+
+Every such service type has a default value, so you can instantiate it
+without a configuration, or pass a record to override some fields:
+
+@lisp
+(service home-btop-service-type)
+
+(service home-btop-service-type
+         (home-btop-configuration
+          (color-theme "gruvbox_dark")))
+@end lisp
+
+A few modules in @file{home/services/} export helper procedures instead
+of, or in addition to, a service type; the sections that describe them
+say so (@pxref{Home Services}).
+
+@item Preset
+@cindex preset, convention
+The modules directly in @file{home/} do not define service types.  Most
+of them export a @dfn{preset}: a configuration value for a service type
+that Guix already provides, usually named
+@code{home-@var{name}-default-configuration}.  You pass it as the value
+of the upstream service:
+
+@lisp
+(service home-bash-service-type
+         home-bash-default-configuration)
+@end lisp
+
+Since presets are ordinary records, you can also inherit from them to
+change a field.
+
+@item Service list or procedure returning one
+@cindex service list, convention
+Where one feature needs several services, a module exports a list of
+services, such as @code{home-tmux-services}, or a procedure that returns
+such a list, such as @code{make-home-dbus-services}.  You splice the
+list into the @code{services} field with @code{append}:
+
+@lisp
+(home-environment
+  (services
+   (append home-tmux-services
+           (list (service home-btop-service-type)))))
+@end lisp
+@end table
+
+The home environments of this channel combine all three, which makes
+them a good place to look for examples (@pxref{Home Environments}).
+
+@node Channel Dependencies
+@section Channel Dependencies
+@cindex channel dependencies
+@cindex dependencies, on other channels
+
+The modules of this channel import modules from several other channels.
+Apart from @code{guix}, which every Guix installation has, the channel
+declares them as dependencies in its @file{.guix-channel} file, so
+@command{guix pull} fetches them along with it (@pxref{Declaring Channel
+Dependencies,,, guix, GNU Guix Reference Manual}):
+
+@table @asis
+@item @code{guix}
+GNU@tie{}Guix itself, which provides Guix Home, Guix System and nearly
+all packages.
+
+@item @code{nonguix}
+The @uref{https://gitlab.com/nonguix/nonguix, Nonguix} channel, for
+software that is not free, such as proprietary firmware.
+
+@item @code{asahi}
+The @uref{https://codeberg.org/asahi-guix/channel, Asahi Guix} channel,
+which provides the kernel, boot loader, firmware and sound services for
+Apple Silicon machines.
+
+@item @code{r0man-guix}
+The author's @uref{https://github.com/r0man/guix-channel, package
+channel}, which provides packages and services that are not, or not
+yet, in Guix.  It has its own manual, the @cite{r0man Guix Channel
+Reference Manual}.
+
+@item @code{sops-guix}
+The @uref{https://github.com/fishinthecalculator/sops-guix, sops-guix}
+channel, which provides the services that decrypt secrets
+(@pxref{Secrets}).
+@end table
+
+@xref{Installation}, for the exact channel specifications and for how to
+set them up.
+
+@node Manual Overview
+@section Manual Overview
+@cindex manual, organization of
+
+The rest of this manual is organized as follows.
+
+@itemize
+@item
+@ref{Installation} explains how to add this channel and the channels it
+depends on to your Guix.
+
+@item
+@ref{Getting Started} walks through the common tasks: applying a home
+environment, testing a change, reconfiguring the system, and reusing a
+service type in a configuration of your own.
+
+@item
+@ref{Home Environments} describes the three home environments and lists
+the services each one is made of.
+
+@item
+@ref{Home Configuration Presets} is the reference for the presets,
+package lists and service lists in @file{home/}.
+
+@item
+@ref{Home Services} is the reference for the home service types in
+@file{home/services/}.
+
+@item
+@ref{System Configuration} describes the operating systems and the
+system services.
+
+@item
+@ref{Secrets} explains how secrets are encrypted with SOPS and made
+available to services.
+
+@item
+@ref{Machines} collects installation notes for specific machines.
+
+@item
+@ref{Deployment} shows how to deploy a system with @command{guix
+deploy}.
+
+@item
+@ref{Contributing} explains how to hack on the channel and on this
+manual.
+@end itemize
+
+@node Licensing
+@section Licensing
+@cindex license, of the channel
+@cindex license, of this manual
+@cindex GPL, GNU General Public License
+
+The code of this channel is free software: you can redistribute it and
+modify it under the terms of the GNU General Public License as published
+by the Free Software Foundation, either version@tie{}3 of the License,
+or (at your option) any later version.  A copy of the license is in the
+file @file{COPYING} at the top of the repository.
+
+This manual is distributed under the terms of the GNU Free Documentation
+License, version@tie{}1.3 or any later version (@pxref{GNU Free
+Documentation License}).

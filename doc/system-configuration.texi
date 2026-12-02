@@ -1,0 +1,759 @@
+@node System Configuration
+@chapter System Configuration
+@cindex system configuration
+@cindex operating systems
+
+Besides home environments, this channel provides complete
+@code{operating-system} declarations for Guix System, together with the
+system services they are built from.  The modules live under
+@file{modules/r0man/guix/system/}, that is, in the
+@code{(r0man guix system @dots{})} name space.  This chapter assumes you
+are familiar with the way Guix System is configured (@pxref{Using the
+Configuration System,,, guix, GNU Guix Reference Manual}).
+
+The operating systems form an inheritance chain: each one inherits from
+the previous one and overrides or extends a few fields.
+
+@example
+base-operating-system
+└── desktop-operating-system
+    └── m1-operating-system
+        ├── m1-test-operating-system
+        └── m1-runner-vm-operating-system
+@end example
+
+@menu
+* Operating Systems::           The operating systems this channel defines.
+* Substitute Services::         Service types that add substitute servers.
+* System Service Presets::      Ready-made system service instances.
+@end menu
+
+@node Operating Systems
+@section Operating Systems
+@cindex operating systems, list of
+
+Every module described in this section defines one
+@code{operating-system} record, exports it, and evaluates to it.  Because
+the record is the last expression of the file, you can pass the file
+itself to @command{guix system}; you can also import the module and
+inherit from the record in your own declaration.
+
+@example
+guix system -L modules build modules/r0man/guix/system/m1.scm
+@end example
+
+@noindent
+@xref{Getting Started}, for the commands that reconfigure a machine, and
+@ref{Invoking guix system,,, guix, GNU Guix Reference Manual}, for the
+reference of @command{guix system}.
+
+@menu
+* Base Operating System::       A minimal system with SSH and libvirt.
+* Desktop Operating System::    Desktop services on top of the base.
+* M1 Operating System::         The Apple Silicon MacBook.
+* M1 Test Operating System::    The MacBook system on a spare partition.
+* M1 Runner VM Operating System::  The MacBook system in a virtual machine.
+@end menu
+
+@node Base Operating System
+@subsection Base Operating System
+@cindex base operating system
+
+The @code{(r0man guix system base)} module defines the common ancestor of
+all the operating systems of this channel, and the user account they
+share.
+
+@defvar base-operating-system
+This is a minimal @code{operating-system} meant to be inherited from.
+It is not tied to a particular machine: its root file system is a
+@code{tmpfs} placeholder, which you must replace, along with the host
+name, when you inherit from it.
+
+It sets the following fields:
+
+@table @asis
+@item @code{host-name}
+@code{"base"}.
+
+@item @code{locale}
+@code{"en_US.utf8"}.
+
+@item @code{timezone}
+@code{"Europe/Berlin"}.
+
+@item @code{keyboard-layout}
+@code{%keyboard-layout} (@pxref{System Service Presets}).
+
+@item @code{bootloader}
+GRUB as @code{grub-efi-removable-bootloader}, installed to
+@file{/boot/efi}, with the same keyboard layout.
+
+@item @code{kernel-arguments}
+@code{"modprobe.blacklist=radeon"} and @code{"net.ifnames=0"} in
+addition to @code{%default-kernel-arguments}.  The latter keeps the
+traditional, short network interface names; very long interface names
+can prevent @command{wpa_supplicant} from connecting to a wireless
+network.
+
+@item @code{file-systems}
+A @code{tmpfs} mounted on @file{/}, followed by
+@code{%base-file-systems}.
+
+@item @code{users}
+The @code{%roman} account described below, followed by
+@code{%base-user-accounts}.
+
+@item @code{sudoers-file}
+The default @code{%sudoers-specification} with one more rule, which lets
+members of the @code{wheel} group run @command{tail -n 100 -F
+/var/log/messages} as @code{root} without a password, so that a terminal
+following the system log can be spawned at login.
+
+@item @code{packages}
+@code{cryptsetup-static}, @code{e2fsprogs}, @code{emacs},
+@code{lvm2-static}, @code{net-tools} and @code{network-manager}, in
+addition to @code{%base-packages}.
+
+@item @code{services}
+@code{%base-services}, extended with @code{dhcpcd-service-type},
+@code{guix-moe-substitutes-service-type} and
+@code{nonguix-substitutes-service-type} (@pxref{Substitute Services}),
+and the presets @code{%libvirt-service} and @code{%openssh-service}
+(@pxref{System Service Presets}).  The console font of the first six
+virtual terminals is changed with @code{console-font-service-config}.
+@end table
+@end defvar
+
+@defvar %roman
+This is the @code{user-account} record of the main user of all the
+operating systems.  The account is named @code{"roman"}, belongs to the
+@code{users} group, has @file{/home/roman} as its home directory, and is
+a member of the supplementary groups @code{audio}, @code{kvm},
+@code{libvirt}, @code{lp}, @code{netdev}, @code{video} and @code{wheel}.
+
+The @code{(r0man guix system desktop)} module re-exports this variable.
+To add groups, inherit from it:
+
+@lisp
+(user-account
+ (inherit %roman)
+ (supplementary-groups
+  (append '("cgroup" "plugdev")
+          (user-account-supplementary-groups %roman))))
+@end lisp
+@end defvar
+
+@node Desktop Operating System
+@subsection Desktop Operating System
+@cindex desktop operating system
+
+The @code{(r0man guix system desktop)} module adds what a graphical
+workstation needs to the base system.
+
+@defvar desktop-operating-system
+This @code{operating-system} inherits from @code{base-operating-system}
+and overrides the following fields:
+
+@table @asis
+@item @code{name-service-switch}
+@code{%mdns-host-lookup-nss}, so that @code{.local} host names are
+resolved through Avahi (@pxref{Name Service Switch,,, guix, GNU Guix
+Reference Manual}).
+
+@item @code{packages}
+@code{blueman} and @code{xf86-input-libinput}, in addition to the
+packages of the base system.
+
+@item @code{services}
+@code{%desktop-services} (@pxref{Desktop Services,,, guix, GNU Guix
+Reference Manual}), with these changes:
+
+@itemize
+@item
+@code{guix-moe-substitutes-service-type} and
+@code{nonguix-substitutes-service-type} are added (@pxref{Substitute
+Services});
+
+@item
+the presets @code{%auditd-service-type}, @code{%bluetooth-service},
+@code{%containerd-service}, @code{%cups-service},
+@code{%libvirt-service}, @code{%nix-service}, @code{%openssh-service},
+@code{%pcscd-service}, @code{%slim-service} and
+@code{%udev-fido2-service} are added (@pxref{System Service Presets});
+
+@item
+@code{gdm-service-type} is deleted, since SLiM is the display manager;
+
+@item
+the service named @code{network-manager-applet} is removed;
+
+@item
+the console font is changed with @code{console-font-service-config}.
+@end itemize
+@end table
+
+Note that the service list is built from @code{%desktop-services}, not
+from the services of the base system.  Networking is thus handled by
+NetworkManager, as in any Guix desktop, and not by
+@code{dhcpcd-service-type}.
+@end defvar
+
+@node M1 Operating System
+@subsection M1 Operating System
+@cindex M1 operating system
+@cindex Apple Silicon, operating system
+@cindex Asahi Linux, operating system
+
+The @code{(r0man guix system m1)} module defines the system that runs on
+an Apple Silicon MacBook, using the kernel, boot loader and services of
+the @uref{https://codeberg.org/asahi-guix/channel, Asahi Guix} channel.
+@xref{Apple Silicon MacBook}, for the installation procedure that
+matches this declaration.
+
+@defvar m1-operating-system
+This @code{operating-system} inherits from
+@code{desktop-operating-system} and sets the following fields:
+
+@table @asis
+@item @code{host-name}
+@code{"m1"}.
+
+@item @code{bootloader}
+@code{m1n1-u-boot-grub-bootloader} from the Asahi Guix channel,
+installed to @file{/boot/efi}.
+
+@item @code{kernel}
+@code{asahi-linux}.
+
+@item @code{firmware}
+@code{wireless-regdb}, in addition to @code{%base-firmware}.
+
+@item @code{initrd-modules}
+@code{asahi-initrd-modules}.
+
+@item @code{users}
+@code{%roman}, additionally a member of the @code{cgroup} and
+@code{plugdev} groups, followed by @code{%base-user-accounts}.
+
+@item @code{mapped-devices}
+A LUKS device mapped to @file{/dev/mapper/cryptroot}, and on top of it
+the LVM volume group @code{bombaclaat} with the logical volumes
+@code{bombaclaat-root} and @code{bombaclaat-swap}.
+
+@item @code{file-systems}
+The ext4 root file system on @file{/dev/mapper/bombaclaat-root}, and the
+EFI system partition, a vfat file system mounted on @file{/boot/efi}.
+
+@item @code{swap-devices}
+@file{/dev/mapper/bombaclaat-swap}.
+
+@item @code{packages}
+The packages of the desktop system, plus @code{alsa-utils},
+@code{asahi-scripts}, @code{hyprland}, @code{niri},
+@code{power-profiles-daemon} (for @command{powerprofilesctl}),
+@code{stumpwm} and @code{sway}.
+@end table
+
+The LUKS and EFI partitions are referred to by UUID.  These UUIDs are
+those of one particular machine; you must change them to use the
+declaration elsewhere (@pxref{Apple Silicon File Systems}).
+@end defvar
+
+The services of @code{m1-operating-system} are those of
+@code{desktop-operating-system}, changed as follows.
+
+@table @asis
+@item Apple Silicon support
+@code{asahi-firmware-service-type}, @code{asahi-substitutes-service-type}
+and @code{speakersafetyd-service-type} come from the Asahi Guix channel,
+as do udev rules for the display and keyboard backlights and for MTD
+device names.  The kernel modules @code{asahi}, @code{appledrm} and
+@code{xt_comment} are loaded at boot with
+@code{kernel-module-loader-service-type}, and
+@file{/etc/modprobe.d/asahi.conf} sets @code{debug_flags=1} for the
+@code{asahi} module.  A udev hardware database entry keeps the SD card
+reader out of runtime autosuspend, which the power-saving profile of
+TuneD would otherwise enable.
+
+@item Sound
+The @code{alsa-service-type} of the Asahi Guix channel and
+@code{rtkit-service-type} are added; the ALSA and PulseAudio services
+of @code{%desktop-services} are deleted.  PipeWire runs as a home
+service (@pxref{Home Environments}).
+
+@item Networking
+@code{iwd-service-type} replaces @code{wpa-supplicant-service-type}, and
+NetworkManager is configured to use iwd as its Wi-Fi back end and to
+write @file{/etc/resolv.conf} directly (@code{rc-manager=file}).
+@code{iptables-service-type} and @code{tor-service-type} are added.
+
+@item Display manager
+SDDM replaces SLiM.  It logs @code{roman} in automatically, uses the
+@code{guix-sugar-light} theme, and starts Xorg with the
+@code{%xorg-libinput-config} and @code{%xorg-modeset-config} snippets
+(@pxref{System Service Presets}).
+
+@item Power management
+@code{tuned-service-type} runs with support for the
+@code{power-profiles-daemon} interface.  elogind suspends the machine
+when the lid is closed, except when it is docked, and uses the
+@code{freeze} suspend state.
+
+@item Containers and emulation
+@code{rootless-podman-service-type} is set up with subordinate user and
+group ID ranges for @code{roman}, and @code{%qemu-service-aarch64}
+enables transparent emulation of x86_64 and RISC-V binaries.
+
+@item Guix
+@code{guix-service-type} is configured with the channels
+@code{asahi-channel}, @code{guix-channel}, @code{nonguix-channel},
+@code{r0man-guix-channel} and @code{sops-guix-channel} from
+@code{(r0man guix channels)}, so that @file{/etc/guix/channels.scm}
+lists them.  Its @code{substitute-urls} field is reset to
+@code{%default-substitute-urls}; the substitute services extend that
+list.
+
+@item Home environment
+@code{guix-home-service-type} deploys @code{m1-home-environment} for
+@code{roman} (@pxref{Home Environments}).  Reconfiguring the system
+therefore also reconfigures that home environment.
+
+@item Secrets
+@code{sops-secrets-service-type} from the sops-guix channel decrypts the
+secrets the system needs, currently a single one: the personal access
+token of the GitHub Actions runners (@pxref{System Secrets}).
+
+@item GitHub Actions runners
+Two self-hosted runners for the @code{burningswell} organization,
+described below.
+@end table
+
+@cindex GitHub Actions runner
+The runners are provided by @code{github-actions-runner-service-type}
+and @code{github-actions-runner-token-mint-service-type} from the
+@code{(r0man guix services github-actions)} module of the r0man Guix
+Channel; refer to the manual of that channel for the reference of both
+service types.  The first one is configured with a single
+@code{github-actions-runner-configuration} that has the identifier
+@code{"ci"} and two instances, named after @code{"m1-ci"}, with the
+labels @code{burningswell} and @code{ci}.  The instances register with
+@indicateurl{https://github.com/burningswell} using the token in
+@file{/var/lib/github-actions-runner/registration-token}, and replace an
+existing registration of the same name.
+
+That registration token is written by the token mint service, a one-shot
+Shepherd service that requires @code{sops-secrets}.  It reads the
+decrypted personal access token and requests a short-lived registration
+token from GitHub when a runner is not registered yet.  The runners in
+turn require the @code{github-actions-runner-token} Shepherd service.
+The personal access token needs the organization permission
+``Self-hosted runners: read and write''.
+
+@node M1 Test Operating System
+@subsection M1 Test Operating System
+@cindex M1 test operating system
+
+The @code{(r0man guix system m1-test)} module defines a variant of the
+MacBook system that is installed next to the main one, on a spare
+partition, to try changes on the real hardware.
+
+@defvar m1-test-operating-system
+This @code{operating-system} inherits from @code{m1-operating-system}
+and overrides the following fields:
+
+@table @asis
+@item @code{host-name}
+@code{"m1-test"}.
+
+@item @code{file-systems}
+A Btrfs root file system with the label @code{asahi-guix-root}, and its
+own EFI system partition mounted on @file{/boot/efi}.
+
+@item @code{swap-devices}
+@file{/dev/mapper/bombaclaat-swap}, without a dependency on mapped
+devices.
+@end table
+
+All other fields, including the mapped devices and the services, are
+those of @code{m1-operating-system}.
+@end defvar
+
+@node M1 Runner VM Operating System
+@subsection M1 Runner VM Operating System
+@cindex M1 runner VM operating system
+@cindex virtual machine, testing the M1 system
+
+The @code{(r0man guix system m1-runner-vm)} module defines a variant of
+the MacBook system that boots in a QEMU virtual machine.  Its purpose is
+to try the GitHub Actions runner stack before you reconfigure the real
+machine.
+
+@defvar m1-runner-vm-operating-system
+This @code{operating-system} inherits from @code{m1-operating-system}
+and replaces what @command{guix system vm} cannot boot:
+
+@table @asis
+@item @code{host-name}
+@code{"m1-runner-vm"}.
+
+@item @code{bootloader}
+The @code{u-boot-bootloader} placeholder.
+
+@item @code{initrd-modules}
+@code{virtio_net} and @code{virtio_blk}, in addition to the modules of
+@code{m1-operating-system}.
+
+@item @code{mapped-devices}
+The empty list.
+
+@item @code{swap-devices}
+The empty list.
+
+@item @code{file-systems}
+An ext4 root file system with the label @code{Guix_image}.
+
+@item @code{services}
+The services of @code{m1-operating-system} without SDDM.  The
+@code{name} field of each runner configuration is set to @code{#f}, so
+that the runners register under the host name of the virtual machine
+instead of the name used by the real machine.
+@end table
+@end defvar
+
+Build and start the virtual machine with:
+
+@example
+guix system vm -L modules modules/r0man/guix/system/m1-runner-vm.scm
+@end example
+
+@noindent
+@command{guix system vm} prints the name of a script that starts the
+virtual machine (@pxref{Invoking guix system,,, guix, GNU Guix Reference
+Manual}).
+
+The virtual machine has no age key, so the secrets service cannot
+decrypt the personal access token at first.  In the virtual machine, as
+@code{root}, put an age key that is a recipient of
+@file{modules/r0man/guix/secrets/m1.yaml} into
+@file{/root/.config/sops/age/keys.txt} with mode 600 (@pxref{Secret
+Keys}), then start the services by hand:
+
+@example
+herd restart sops-secrets
+herd start github-actions-runner-token
+herd start github-actions-runner-ci-1
+herd start github-actions-runner-ci-2
+@end example
+
+@node Substitute Services
+@section Substitute Services
+@cindex substitutes, additional servers
+@cindex substitute servers
+
+The @code{(r0man guix system services substitutes)} module provides two
+service types that extend @code{guix-service-type} with additional
+substitute servers.  Neither takes a configuration: instantiate them
+with @code{(service @var{type})}.  Since they are extensions, they add
+to the substitute URLs and authorized keys of the
+@code{guix-configuration} instead of replacing them
+(@pxref{Substitutes,,, guix, GNU Guix Reference Manual}, and
+@ref{Base Services,,, guix, GNU Guix Reference Manual}, for
+@code{guix-service-type} and @code{guix-extension}).
+
+@lisp
+(use-modules (gnu)
+             (r0man guix system services substitutes))
+
+(operating-system
+  ;; @dots{}
+  (services
+   (cons* (service guix-moe-substitutes-service-type)
+          (service nonguix-substitutes-service-type)
+          %base-services)))
+@end lisp
+
+@cindex Nonguix, substitutes
+@defvar nonguix-substitutes-service-type
+This is the type of the service that lets the Guix daemon download
+substitutes from the @uref{https://gitlab.com/nonguix/nonguix, Nonguix}
+substitute server.  It adds @indicateurl{https://substitutes.nonguix.org}
+to the substitute URLs of the daemon and authorizes the signing key of
+that server.
+
+The service has no configuration; its value is ignored and defaults to
+@code{#f}.
+@end defvar
+
+@cindex guix.moe, substitutes
+@defvar guix-moe-substitutes-service-type
+This is the type of the service that adds the guix.moe mirror,
+@indicateurl{https://cache-cdn.guix.moe}, to the substitute URLs of the
+Guix daemon.
+
+The mirror serves the substitutes of @code{bordeaux.guix.gnu.org},
+@code{ci.guix.gnu.org} and @code{substitutes.nonguix.org} with their
+original signatures.  For this reason the service authorizes no
+additional signing key: substitutes for Nonguix packages fetched through
+the mirror are accepted only if the Nonguix key is authorized as well,
+which is what @code{nonguix-substitutes-service-type} does.
+
+The service has no configuration; its value is ignored and defaults to
+@code{#f}.
+@end defvar
+
+@node System Service Presets
+@section System Service Presets
+@cindex system service presets
+@cindex presets, system services
+
+The modules under @file{modules/r0man/guix/system/services/} mostly
+define @dfn{presets}: variables bound to a ready-made service, that is,
+to an instance of a service type that Guix provides, with the
+configuration this channel uses.  You add a preset to the
+@code{services} field of an operating system as it is:
+
+@lisp
+(use-modules (gnu)
+             (r0man guix system services bluetooth)
+             (r0man guix system services openssh))
+
+(operating-system
+  ;; @dots{}
+  (services
+   (cons* %bluetooth-service
+          %openssh-service
+          %base-services)))
+@end lisp
+
+Each preset lives in the module named after its file; for example
+@code{%bluetooth-service} is exported by
+@code{(r0man guix system services bluetooth)}.  To change a preset, use
+@code{modify-services} on the resulting list, or instantiate the
+underlying service type yourself.
+
+@menu
+* Service Presets::             Variables bound to configured services.
+* Keyboard and Xorg Presets::   Keyboard layout and Xorg snippets.
+* Service Helper Procedures::   Procedures for certificates and console fonts.
+@end menu
+
+@node Service Presets
+@subsection Service Presets
+
+@defvar %auditd-service-type
+A service of type @code{auditd-service-type} with its default
+configuration, which runs the Linux audit daemon
+(@pxref{Miscellaneous Services,,, guix, GNU Guix Reference Manual}).
+Despite its name, this variable is bound to a service, not to a service
+type.  It is exported by @code{(r0man guix system services auditd)}.
+@end defvar
+
+@defvar %avahi-service
+A service of type @code{avahi-service-type} with its default
+configuration, for mDNS and DNS-SD service discovery
+(@pxref{Networking Services,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %bluetooth-service
+A service of type @code{bluetooth-service-type} whose
+@code{bluetooth-configuration} sets @code{auto-enable?} to @code{#t}, so
+that Bluetooth controllers are powered on at boot (@pxref{Desktop
+Services,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %containerd-service
+A service of type @code{containerd-service-type} with its default
+configuration (@pxref{Miscellaneous Services,,, guix, GNU Guix Reference
+Manual}).
+@end defvar
+
+@defvar %cups-service
+A service of type @code{cups-service-type} for printing.  Its
+@code{cups-configuration} enables the web interface and adds the
+@code{cups-filters} extension (@pxref{Printing Services,,, guix, GNU
+Guix Reference Manual}).
+@end defvar
+
+@defvar %docker-service
+A service of type @code{docker-service-type} with its default
+configuration (@pxref{Miscellaneous Services,,, guix, GNU Guix Reference
+Manual}).  The Docker daemon needs containerd; add
+@code{%containerd-service} along with this preset.
+@end defvar
+
+@defvar %elogind-service
+A service of type @code{elogind-service-type} with its default
+configuration (@pxref{Desktop Services,,, guix, GNU Guix Reference
+Manual}).  @code{%desktop-services} already contains an elogind service;
+this preset is meant for systems built from @code{%base-services}.
+@end defvar
+
+@defvar %guix-publish-service
+A service of type @code{guix-publish-service-type} that serves the
+store of the machine as substitutes on port 8082, compressed with zstd
+at level 3 (@pxref{Base Services,,, guix, GNU Guix Reference Manual},
+and @ref{Invoking guix publish,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %libvirt-service
+A service of type @code{libvirt-service-type} whose
+@code{libvirt-configuration} sets an empty @code{firmwares} list, the
+@code{libvirt} group as @code{unix-sock-group}, and @code{"16555"} as
+@code{tls-port} (@pxref{Virtualization Services,,, guix, GNU Guix
+Reference Manual}).  Members of the @code{libvirt} group, such as
+@code{%roman}, can thus manage virtual machines.
+@end defvar
+
+@defvar %nix-service
+A service of type @code{nix-service-type} with its default
+configuration, which runs the Nix daemon (@pxref{Miscellaneous
+Services,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %openssh-service
+A service of type @code{openssh-service-type} that runs the OpenSSH
+server on port 22.  Its @code{openssh-configuration} uses the
+@code{openssh} package, sets @code{permit-root-login} to
+@code{'prohibit-password}, so that @code{root} can log in with a key but
+not with a password, and enables X11 forwarding (@pxref{Networking
+Services,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %pcscd-service
+A service of type @code{pcscd-service-type} with its default
+configuration, which runs the PC/SC smart card daemon needed by security
+tokens (@pxref{Miscellaneous Services,,, guix, GNU Guix Reference
+Manual}).
+@end defvar
+
+@defvar %postgresql-service
+A service of type @code{postgresql-service-type} that runs PostgreSQL
+from the @code{postgresql-15} package (@pxref{Database Services,,, guix,
+GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %qemu-service-aarch64
+A service of type @code{qemu-binfmt-service-type} for AArch64 machines.
+It registers QEMU as the interpreter of @code{x86_64} and @code{riscv64}
+binaries, which among other things lets you build packages for these
+architectures with @option{--system} (@pxref{Virtualization Services,,,
+guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %qemu-service-x86-64
+The counterpart of @code{%qemu-service-aarch64} for x86_64 machines: it
+registers QEMU as the interpreter of @code{aarch64} and @code{riscv64}
+binaries.  Both variables are exported by
+@code{(r0man guix system services qemu)}.
+@end defvar
+
+@defvar %screen-locker-service
+A service of type @code{screen-locker-service-type} that sets up
+@command{slock} from the @code{slock} package as a screen locker
+(@pxref{X Window,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %slim-service
+A service of type @code{slim-service-type} that runs the SLiM display
+manager.  Its Xorg configuration uses @code{%keyboard-layout} and the
+@code{%xorg-libinput-config} snippet (@pxref{X Window,,, guix, GNU Guix
+Reference Manual}).
+@end defvar
+
+@defvar %udev-fido2-service
+A service created with @code{udev-rules-service} that installs the udev
+rules of the @code{libfido2} package and creates the @code{plugdev}
+group, so that members of that group can use FIDO2 security tokens
+(@pxref{Base Services,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@node Keyboard and Xorg Presets
+@subsection Keyboard and Xorg Presets
+@cindex keyboard layout, system preset
+@cindex Xorg configuration, system preset
+
+The @code{(r0man guix system services keyboard)} and
+@code{(r0man guix system services xorg)} modules export values that are
+not services, but that the operating systems and several presets share.
+
+@defvar %keyboard-options
+The list of XKB options of the keyboard layout:
+@code{"caps:ctrl_modifier"}, which turns @kbd{Caps Lock} into an
+additional @kbd{Control} key, and @code{"terminate:ctrl_alt_bksp"},
+which lets @kbd{Control-Alt-Backspace} terminate the X server.
+@end defvar
+
+@defvar %keyboard-layout
+The @code{keyboard-layout} record used for the console, the boot loader
+and Xorg: the @code{"us"} layout with @code{%keyboard-options}
+(@pxref{Keyboard Layout,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %xorg-libinput-config
+A string holding two Xorg @code{InputClass} sections that select the
+@code{libinput} driver for touchpads and keyboards.  For touchpads it
+enables tapping, tap-and-drag, palm rejection while typing, middle
+button emulation and two-finger scrolling.  Pass it in the
+@code{extra-config} field of an @code{xorg-configuration} (@pxref{X
+Window,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar %xorg-modeset-config
+A string holding an Xorg @code{OutputClass} section that makes the
+@code{modesetting} driver the primary GPU driver for devices of the
+@code{apple} kernel driver.  It is needed to run Xorg on Apple Silicon
+and is used, together with @code{%xorg-libinput-config}, by
+@code{m1-operating-system}:
+
+@lisp
+(xorg-configuration
+ (keyboard-layout %keyboard-layout)
+ (extra-config (list %xorg-libinput-config
+                     %xorg-modeset-config)))
+@end lisp
+@end defvar
+
+@node Service Helper Procedures
+@subsection Service Helper Procedures
+@cindex certbot, certificate file names
+@cindex console font
+
+@deffn {Procedure} certbot-ssl-certificate domain
+Return the file name of the certificate chain that Certbot stores for
+@var{domain}, @file{/etc/letsencrypt/live/@var{domain}/fullchain.pem}.
+Use it to refer to a certificate obtained by @code{certbot-service-type}
+from the configuration of a web server (@pxref{Certificate Services,,,
+guix, GNU Guix Reference Manual}).  The procedure is exported by
+@code{(r0man guix system services certbot)}.
+@end deffn
+
+@deffn {Procedure} certbot-ssl-certificate-key domain
+Return the file name of the private key that Certbot stores for
+@var{domain}, @file{/etc/letsencrypt/live/@var{domain}/privkey.pem}.
+
+@lisp
+(nginx-server-configuration
+ (server-name '("example.org"))
+ (ssl-certificate (certbot-ssl-certificate "example.org"))
+ (ssl-certificate-key (certbot-ssl-certificate-key "example.org")))
+@end lisp
+@end deffn
+
+@deffn {Procedure} console-font-service-config config
+Return a value for @code{console-font-service-type} that selects the
+Terminus font @file{ter-132n} from the @code{font-terminus} package for
+the virtual terminals @code{tty1} to @code{tty6}.  This large font is
+readable on high-resolution displays.  The @var{config} argument, the
+previous value of the service, is ignored.
+
+The procedure is exported by
+@code{(r0man guix system services console-font)} and is meant to be used
+in a @code{modify-services} clause (@pxref{Base Services,,, guix, GNU
+Guix Reference Manual}):
+
+@lisp
+(modify-services %base-services
+  (console-font-service-type
+   config => (console-font-service-config config)))
+@end lisp
+@end deffn

@@ -1,0 +1,302 @@
+@node Installation
+@chapter Installation
+@cindex installation
+@cindex channel, adding this one
+
+This channel is installed like any other Guix channel: you tell
+@command{guix pull} about it and about the channels it depends on, and
+its modules then become available to @command{guix home}, @command{guix
+system} and the other commands.  You can also use it straight from a Git
+checkout, which is how its author works on it.
+
+You need a working Guix installation, either Guix System or Guix on
+another distribution.  The home environments that target the MacBook
+additionally expect an @code{aarch64-linux} machine (@pxref{Machines}).
+
+@menu
+* Channel Specifications::      The channels and why each one is needed.
+* Configuring Channels::        Writing @file{~/.config/guix/channels.scm}.
+* Pulling the Channels::        Running @command{guix pull}.
+* Channel Authentication::      How the channel's commits are verified.
+* Using a Checkout::            Running the code from a Git clone.
+@end menu
+
+@node Channel Specifications
+@section Channel Specifications
+@cindex channels, list of
+@cindex channel specifications
+@cindex @file{.guix-channel}
+
+The channels are specified in two places, which serve different
+purposes.
+
+The @file{.guix-channel} file at the top of the repository is what
+@command{guix pull} reads when you add this channel to your own channel
+list.  It states that the modules are in the @file{modules}
+sub-directory and declares four dependencies, each with its
+introduction: @code{asahi}, @code{nonguix}, @code{r0man-channel} and
+@code{sops-guix} (@pxref{Declaring Channel Dependencies,,, guix, GNU
+Guix Reference Manual}).  The dependencies are tracked by branch, not
+pinned to a commit.
+
+The @code{(r0man guix channels)} module, in
+@file{modules/r0man/guix/channels.scm}, defines the same channels as
+Scheme values, together with the @code{guix} channel and this channel
+itself.  It is the complete, pinned description of what the
+configuration is built with, and other modules import it: the
+@code{home-channels-default-list} preset (@pxref{Channels Preset}) and
+the operating system of the MacBook both take their channels from it.
+
+@defvar channels
+The list of all channels the configuration is built from: the six
+channels described below, excluding @code{guix-channel-r0man}.  The
+module also evaluates to this list when it is loaded as a file, which is
+what makes it usable as a channel file (@pxref{Configuring Channels}).
+@end defvar
+
+@defvar guix-channel
+The @code{guix} channel, from
+@uref{https://codeberg.org/guix/guix.git}, with the introduction of the
+official Guix repository.  It is pinned to a commit, which is advanced
+from time to time, so that everything else is known to build against it.
+@end defvar
+
+@defvar guix-channel-r0man
+An alternative @code{guix} channel that tracks the @code{next} branch of
+the author's fork of Guix at @uref{https://codeberg.org/r0man/guix}.  It
+is not part of @code{channels}; substitute it for @code{guix-channel}
+when you need changes that are not yet in Guix (@pxref{Using a Custom
+Guix Channel,,, guix, GNU Guix Reference Manual}).
+@end defvar
+
+@defvar nonguix-channel
+The @code{nonguix} channel, from
+@uref{https://gitlab.com/nonguix/nonguix}, pinned to a commit.  It
+provides software that is not free and that Guix therefore does not
+package.
+@end defvar
+
+@defvar asahi-channel
+The @code{asahi} channel, from
+@uref{https://codeberg.org/asahi-guix/channel}, on its @code{main}
+branch.  It provides the Asahi Linux kernel, the boot loader, firmware
+and sound support for Apple Silicon.  The MacBook's operating system and
+home environment import its modules.
+@end defvar
+
+@defvar r0man-guix-channel
+The @code{r0man-guix} channel, from
+@uref{https://github.com/r0man/guix-channel}, on its @code{main} branch.
+It provides the packages that the home modules install when they are
+not available in Guix, and some services.
+@end defvar
+
+@defvar sops-guix-channel
+The @code{sops-guix} channel, from
+@uref{https://github.com/fishinthecalculator/sops-guix.git}, on its
+@code{main} branch.  It provides the home and system services that
+decrypt SOPS secrets (@pxref{Secrets}).
+@end defvar
+
+@defvar r0man-guix-home
+This channel, named @code{r0man-home}, from
+@uref{https://github.com/r0man/guix-home}, on its @code{main} branch.
+@end defvar
+
+@quotation Note
+The package channel has two names: @code{(r0man guix channels)} calls it
+@code{r0man-guix}, while the dependency declared in @file{.guix-channel}
+is called @code{r0man-channel}.  Both refer to the same repository.
+@end quotation
+
+@node Configuring Channels
+@section Configuring Channels
+@cindex @file{channels.scm}, setting up
+@cindex channels, configuring
+
+There are two ways to tell @command{guix pull} about the channels.
+Choose the first one if you only want to use modules from this channel
+in your own configuration, and the second one if you want to reproduce
+the author's setup exactly.
+
+@subsubheading Adding only this channel
+
+Add this channel, with its introduction, to
+@file{~/.config/guix/channels.scm} (@pxref{Specifying Additional
+Channels,,, guix, GNU Guix Reference Manual}):
+
+@lisp
+(cons (channel
+        (name 'r0man-home)
+        (url "https://github.com/r0man/guix-home")
+        (branch "main")
+        (introduction
+         (make-channel-introduction
+          "fdf26126b62dd922620ef3ce922b71180e57f455"
+          (openpgp-fingerprint
+           "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199"))))
+      %default-channels)
+@end lisp
+
+@noindent
+You do not have to list the other channels: @command{guix pull} reads
+them from the channel's @file{.guix-channel} file and fetches them too.
+
+Keep in mind that, with this file, you get the latest commit of Guix and
+of every dependency, while the channel is developed against the commits
+pinned in @code{(r0man guix channels)}.  If a module fails to compile
+after a pull, the versions have drifted apart; pin the channels as shown
+in that module, or use the second approach.
+
+@subsubheading Using the channel list of the repository
+
+Clone the repository and make
+@file{~/.config/guix/channels.scm} a symbolic link to its channel
+module.  From the top of the checkout:
+
+@example
+mkdir -p ~/.config/guix/
+rm -f ~/.config/guix/channels.scm
+ln -s "$(pwd)/modules/r0man/guix/channels.scm" ~/.config/guix/channels.scm
+@end example
+
+@noindent
+This gives you all six channels of @code{channels}, at the pinned
+commits where there are any.  Because the file is a Guile module and
+not a plain channel list, @command{guix pull} needs an extra option to
+read it (@pxref{Pulling the Channels}).
+
+@quotation Note
+The @code{m1} and @code{server} home environments include
+@code{home-channels-service-type}, which makes Guix Home manage
+@file{~/.config/guix/channels.scm} itself (@pxref{Channels Preset}).
+Once you have applied one of them, that file is a link into the store
+and replaces the one you created by hand.
+@end quotation
+
+@node Pulling the Channels
+@section Pulling the Channels
+@cindex @command{guix pull}, with this channel
+@cindex channel evaluation, unsafe
+@cindex @option{--unsafe-channel-evaluation}
+
+With the channels configured, download and build them:
+
+@example
+guix pull
+@end example
+
+@noindent
+When it completes, @command{guix describe} lists @code{r0man-home} and
+its dependencies next to @code{guix} (@pxref{Invoking guix describe,,,
+guix, GNU Guix Reference Manual}).
+
+If your channel file is the link to
+@file{modules/r0man/guix/channels.scm}, run this instead:
+
+@example
+guix pull --unsafe-channel-evaluation
+@end example
+
+By default, @command{guix pull} evaluates channel files in a sandbox
+where only simple declarative code that returns a list of channels is
+allowed (@pxref{Invoking guix pull,,, guix, GNU Guix Reference Manual}).
+The channel module of this repository starts with a @code{define-module}
+form, so that other modules can import it, and that is more than the
+sandbox permits.  The @option{--unsafe-channel-evaluation} option lifts
+the restriction.
+
+@quotation Warning
+With @option{--unsafe-channel-evaluation}, a channel file can run
+arbitrary code on your machine.  Read
+@file{modules/r0man/guix/channels.scm} before you use the option, and do
+not use it with channel files you have not read.  The first approach
+(@pxref{Configuring Channels}) does not need it.
+@end quotation
+
+The same applies to @command{guix time-machine} when you pass it that
+file with @option{--channels} (@pxref{Building with Time Machine}).
+
+@node Channel Authentication
+@section Channel Authentication
+@cindex authentication, of this channel
+@cindex channel introduction
+@cindex @file{.guix-authorizations}
+@cindex OpenPGP key, of the channel
+
+The commits of this channel are signed, and @command{guix pull}
+verifies the signatures when you provide the channel introduction
+(@pxref{Channel Authentication,,, guix, GNU Guix Reference Manual}).
+The introduction is:
+
+@table @asis
+@item Commit
+@code{fdf26126b62dd922620ef3ce922b71180e57f455}
+
+@item OpenPGP fingerprint
+@code{D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199}
+@end table
+
+The @file{.guix-authorizations} file at the top of the repository lists
+the OpenPGP keys whose signatures are accepted on later commits;
+currently it contains that same key (@pxref{Specifying Channel
+Authorizations,,, guix, GNU Guix Reference Manual}).  The key itself is
+published in the @code{keyring} branch of the repository, where Guix
+looks for it.
+
+To authenticate a checkout by hand, for instance after fetching new
+commits, run the following command in it (@pxref{Invoking guix git
+authenticate,,, guix, GNU Guix Reference Manual}):
+
+@example
+guix git authenticate fdf26126b62dd922620ef3ce922b71180e57f455 \
+  "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199"
+@end example
+
+The dependencies are authenticated in the same way; their introductions
+are part of @file{.guix-channel} and of @code{(r0man guix channels)}.
+
+@node Using a Checkout
+@section Using a Checkout
+@cindex checkout, using the channel from
+@cindex load path, adding the checkout
+@cindex @option{-L}, load path option
+
+You do not need to pull this channel to use it.  Guix commands accept
+the @option{--load-path} option, or @option{-L} for short, which adds a
+directory to the front of the module search path.  Pointing it at the
+@file{modules} directory of a checkout makes the checkout's modules
+visible, and makes them take precedence over a pulled copy of the
+channel:
+
+@example
+git clone https://github.com/r0man/guix-home
+cd guix-home
+guix home -L modules build modules/r0man/guix/home/environments/server.scm
+@end example
+
+All commands in this manual that name a file under @file{modules/} are
+meant to be run this way, from the top of a checkout.
+
+The checkout only supplies this channel's own modules.  The modules of
+the other channels---@code{(asahi guix @dots{})}, @code{(nonguix
+@dots{})}, @code{(r0man guix packages @dots{})}, @code{(sops
+@dots{})}---must still come from your Guix, so configure and pull the
+channels first (@pxref{Configuring Channels}), or run the command
+through @command{guix time-machine} (@pxref{Building with Time
+Machine}).
+
+To check that a module loads, import it at the REPL (@pxref{Invoking
+guix repl,,, guix, GNU Guix Reference Manual}):
+
+@example
+guix repl -L modules
+@end example
+
+@lisp
+,use (r0man guix home packages)
+@end lisp
+
+@noindent
+@xref{Contributing}, for the development environment and the test
+suite.

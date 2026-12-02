@@ -1,0 +1,341 @@
+@node Getting Started
+@chapter Getting Started
+@cindex getting started
+
+This chapter shows the commands you run day to day: applying a home
+environment, checking a change before you apply it, reconfiguring the
+operating system, and going back when something breaks.  The last
+section shows how to use a service type from this channel in a home
+configuration of your own.
+
+Unless noted otherwise, the commands are run from the top of a checkout
+of the repository and use @option{-L modules} to load its modules
+(@pxref{Using a Checkout}).  They assume that the channels are set up
+(@pxref{Installation}).
+
+@menu
+* Applying a Home Environment::  Running @command{guix home reconfigure}.
+* Testing Changes::             Dry runs, builds and containers.
+* Reconfiguring the System::    Running @command{guix system reconfigure}.
+* Building with Time Machine::  Building with the channels of the repository.
+* Rolling Back::                Returning to an earlier generation.
+* Reusing a Service Type::      Using this channel in your own configuration.
+@end menu
+
+@node Applying a Home Environment
+@section Applying a Home Environment
+@cindex home environment, applying
+@cindex @command{guix home reconfigure}
+@cindex reconfiguring, the home environment
+
+Each file in @file{modules/r0man/guix/home/environments} is a module
+whose last expression is a @code{home-environment}, so you can pass it
+directly to @command{guix home} (@pxref{Invoking guix home,,, guix, GNU
+Guix Reference Manual}).  To build the home environment of the MacBook
+and switch to it, run:
+
+@example
+guix home -L modules reconfigure modules/r0man/guix/home/environments/m1.scm
+@end example
+
+@noindent
+Replace @file{m1.scm} with @file{server.scm} for the server environment
+(@pxref{Home Environments}).
+
+The command builds the environment, creates a new @dfn{generation}, and
+links the result to @file{~/.guix-home}.  Configuration files are
+installed as symbolic links into the store.  A file that already exists
+at the same place in your home directory is not overwritten: Guix Home
+moves it to a backup directory named
+@file{~/@var{timestamp}-guix-home-legacy-configs-backup}.
+
+Shepherd services that the environment declares and that are not yet
+running are started.  A service that is already running keeps running
+its old version until you restart it, for example with @command{herd
+restart @var{service}}.
+
+@quotation Note
+These environments are personal.  They install the author's Git
+identity, mail account and SSH public key, among other things
+(@pxref{Home Configuration Presets}).  Unless you are the author, apply
+them in a container (@pxref{Testing Changes}), or derive your own
+environment and override those parts (@pxref{Deriving a Home
+Environment}).
+@end quotation
+
+The @code{m1} environment also expects an age key for SOPS to be
+present before its secrets can be decrypted (@pxref{Secrets}).
+
+@node Testing Changes
+@section Testing Changes
+@cindex testing, a home environment
+@cindex dry run
+@cindex container, trying a home environment in
+
+There are three ways to check a home environment without switching to
+it, in increasing order of cost and of confidence.
+
+@subsubheading Dry run
+@cindex @option{--dry-run}
+
+With @option{--dry-run}, or @option{-n}, @command{guix home} evaluates
+the configuration and prints what it would build or download, then
+stops:
+
+@example
+guix home -L modules reconfigure --dry-run \
+  modules/r0man/guix/home/environments/m1.scm
+@end example
+
+@noindent
+This catches unbound variables, wrong field names and missing modules
+within seconds, but it does not build anything, so it cannot tell you
+whether a package builds or a generated file is correct.
+
+@subsubheading Build
+@cindex @command{guix home build}
+
+The @code{build} action builds the complete environment and prints its
+store file name, without activating it:
+
+@example
+guix home -L modules build modules/r0man/guix/home/environments/m1.scm
+@end example
+
+@noindent
+You can inspect the result, for instance the files under
+@file{@var{directory}/files}, before you decide to reconfigure.
+
+@subsubheading Container
+@cindex @command{guix home container}
+
+The @code{container} action builds the environment and spawns a shell in
+an isolated container where it is active.  Your real home directory is
+not touched, and everything in the container disappears when you leave
+the shell:
+
+@example
+guix home -L modules container \
+  modules/r0man/guix/home/environments/container.scm
+@end example
+
+The container has no network access unless you pass @option{--network},
+and sees none of your files unless you pass @option{--share} or
+@option{--expose}.  The invocation below, taken from the commentary of
+the @code{container} environment, enables the network and shares the
+sockets needed for sound, for graphical programs and for the SSH agent:
+
+@example
+guix home -L modules container \
+  --network \
+  --share=/run/user/$UID/pipewire-0 \
+  --share=/run/user/$UID/pulse \
+  --share=/tmp/.X11-unix \
+  --share=/run/user/$UID/wayland-0 \
+  --share=$SSH_AUTH_SOCK \
+  modules/r0man/guix/home/environments/container.scm
+@end example
+
+To run a single command instead of an interactive shell, put it after
+@code{--}:
+
+@example
+guix home -L modules container \
+  modules/r0man/guix/home/environments/container.scm -- herd status
+@end example
+
+@noindent
+Any of the environments can be run this way; the @code{container}
+environment is simply the one that was designed for it
+(@pxref{Container Home Environment}).
+
+@quotation Note
+With @option{--network}, the container shares the network of the host,
+so the ports of services running on the host are visible inside it.  If
+a service in the container listens on a port, choose one that is not in
+use on the host.
+@end quotation
+
+@node Reconfiguring the System
+@section Reconfiguring the System
+@cindex system, reconfiguring
+@cindex @command{guix system reconfigure}
+@cindex operating system, applying
+
+The operating systems are in @file{modules/r0man/guix/system}
+(@pxref{System Configuration}).  Like the home environments, each file
+ends with the @code{operating-system} it defines, so you can pass it to
+@command{guix system} (@pxref{Invoking guix system,,, guix, GNU Guix
+Reference Manual}).  To reconfigure the MacBook, run:
+
+@example
+sudo ~/.config/guix/current/bin/guix system -L modules \
+  reconfigure modules/r0man/guix/system/m1.scm
+@end example
+
+@noindent
+The command names the @command{guix} that @emph{you} last pulled,
+@file{~/.config/guix/current/bin/guix}, so that the system is built
+with your channels and not with whatever Guix the @code{root} user has.
+
+The operating system of the MacBook embeds the @code{m1} home
+environment for its user through @code{guix-home-service-type}
+(@pxref{guix-home-service-type,,, guix, GNU Guix Reference Manual}).
+Reconfiguring the system therefore also deploys that home environment;
+you only need @command{guix home reconfigure} when you want to change
+the home environment without touching the system.
+
+To build the system without installing it, replace @code{reconfigure}
+with @code{build}; no @command{sudo} is needed for that:
+
+@example
+guix system -L modules build modules/r0man/guix/system/m1.scm
+@end example
+
+@quotation Warning
+@file{system/m1.scm} describes one particular machine: its disks,
+encrypted volumes and user account.  Do not reconfigure another machine
+with it.  @xref{System Configuration}, for the parts you can inherit
+from.
+@end quotation
+
+@node Building with Time Machine
+@section Building with Time Machine
+@cindex @command{guix time-machine}
+@cindex pinned channels, building with
+@cindex reproducing, a build
+
+Your current Guix may be older or newer than the commits the repository
+is developed against.  The @command{guix time-machine} command runs
+another command with exactly the channels of a given channel file,
+without changing the Guix you have installed (@pxref{Invoking guix
+time-machine,,, guix, GNU Guix Reference Manual}).  To build the system
+of the MacBook with the channels recorded in the repository, run:
+
+@example
+guix time-machine -C modules/r0man/guix/channels.scm \
+  --unsafe-channel-evaluation \
+  -- system build -L modules modules/r0man/guix/system/m1.scm
+@end example
+
+@noindent
+The same works for a home environment:
+
+@example
+guix time-machine -C modules/r0man/guix/channels.scm \
+  --unsafe-channel-evaluation \
+  -- home build -L modules modules/r0man/guix/home/environments/m1.scm
+@end example
+
+The @option{--unsafe-channel-evaluation} option is required because the
+channel file is a Guile module (@pxref{Pulling the Channels}); read the
+warning there before you use it.  The first run downloads and builds all
+the channels, which takes a while; the result is cached for later runs.
+
+@node Rolling Back
+@section Rolling Back
+@cindex rolling back
+@cindex generations, of the home environment
+@cindex generations, of the system
+
+Every @code{reconfigure} creates a new generation and keeps the old
+ones, so a bad change is undone by switching back.
+
+For the home environment, list the generations, return to the previous
+one, or switch to a specific one:
+
+@example
+guix home list-generations
+guix home roll-back
+guix home switch-generation 42
+@end example
+
+For the system, the corresponding commands need @command{sudo}:
+
+@example
+guix system list-generations
+sudo guix system roll-back
+sudo guix system switch-generation 42
+@end example
+
+@noindent
+Rolling the system back makes the previous generation the one that is
+booted next; you must reboot to actually start using it.  When the
+system does not boot at all, choose an older generation from the boot
+menu instead.
+
+If the breakage came from a @command{guix pull} rather than from a
+change in this repository, roll Guix itself back with @command{guix pull
+--roll-back} and reconfigure again.
+
+@node Reusing a Service Type
+@section Reusing a Service Type
+@cindex service type, reusing
+@cindex home configuration, your own
+@cindex reusing, parts of this channel
+
+You do not have to adopt a whole environment to benefit from this
+channel.  Once it is among your channels (@pxref{Configuring Channels}),
+its modules can be imported from any home configuration, and each
+service type can be used on its own.
+
+The complete configuration below sets up Bash with the service that
+Guix provides and adds btop from this channel, with two fields changed
+from their defaults:
+
+@lisp
+(use-modules (gnu home)
+             (gnu home services shells)
+             (gnu services)
+             (r0man guix home services btop))
+
+(home-environment
+  (services
+   (list (service home-bash-service-type)
+         (service home-btop-service-type
+                  (home-btop-configuration
+                   (color-theme "gruvbox_dark")
+                   (rounded-corners? #t))))))
+@end lisp
+
+Save it as @file{home.scm} and try it in a container before you apply
+it:
+
+@example
+guix home container home.scm
+guix home reconfigure home.scm
+@end example
+
+@noindent
+No @option{-L} option is needed here, because the modules come from the
+pulled channel.  Inside the container, @command{btop} is in the profile
+and @file{~/.config/btop/btop.conf} contains your settings.
+
+The same three steps apply to every service type in this channel:
+
+@enumerate
+@item
+Import the module, @code{(r0man guix home services @var{name})}.
+
+@item
+Add @code{(service home-@var{name}-service-type)} to the
+@code{services} field.  All service types have a default value, so this
+alone gives you the author's configuration of the program.
+
+@item
+To change something, pass a @code{home-@var{name}-configuration} record
+with the fields you want to override.  Most records have a
+@code{packages} field for the packages to install and one or more
+fields that hold configuration files, which accept any file-like object
+such as @code{(local-file "my-config")}.
+@end enumerate
+
+@noindent
+@xref{Home Services}, for the fields of each record.  Before you rely
+on a default value, check what it contains: several defaults carry the
+author's personal settings, such as the name and e-mail address in
+@code{home-git-configuration}.
+
+Presets work the same way, except that the service type comes from
+Guix and the value from this channel (@pxref{Home Configuration
+Presets}).

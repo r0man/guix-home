@@ -1,0 +1,728 @@
+@node Home Configuration Presets
+@chapter Home Configuration Presets
+@cindex home configuration presets
+@cindex presets
+
+The modules directly below @code{(r0man guix home)} do not define
+service types of their own.  They export @dfn{presets}: values that you
+pass to a service type that Guix, or another channel, already provides.
+A preset is typically a configuration record, such as a
+@code{home-bash-configuration}; a few modules export a list of
+services, a list of packages, or a procedure that returns one of these
+instead.
+
+Using a preset always follows the same pattern.  Import the module that
+defines the upstream service type and the module that defines the
+preset, and combine the two in the @code{services} field of your
+@code{home-environment}:
+
+@lisp
+(use-modules (gnu home)
+             (gnu home services shells)
+             (gnu services)
+             (r0man guix home bash))
+
+(home-environment
+  (services
+   (list (service home-bash-service-type
+                  home-bash-default-configuration))))
+@end lisp
+
+Since a preset is an ordinary record, you can inherit from it to change
+single fields, as several sections below show.
+
+@quotation Note
+The presets are the author's personal choices, and some of them contain
+personal data: a mail account, an SSH public key, private host names.
+Each section points out what you should replace before you use a
+preset as is.
+@end quotation
+
+@menu
+* Bash Preset::                 Aliases and startup files for Bash.
+* Channels Preset::             The channel list for @command{guix pull}.
+* Desktop Preset::              The D-Bus session bus.
+* GnuPG Preset::                The GnuPG agent, for desktops and terminals.
+* Msmtp Preset::                Sending mail through Gmail.
+* Package Lists::               Packages for all machines and for desktops.
+* Power Management Preset::     Battery notifications.
+* Sound Preset::                PipeWire on Apple Silicon.
+* OpenSSH Preset::              The OpenSSH client configuration.
+* Tmux Preset::                 The tmux terminal multiplexer.
+* XDG Preset::                  Default applications and desktop entries.
+@end menu
+
+@node Bash Preset
+@section Bash Preset
+@cindex Bash, preset
+@cindex shell, preset
+@cindex aliases, for Bash
+
+The @code{(r0man guix home bash)} module provides a
+@code{home-bash-configuration} for @code{home-bash-service-type}
+(@pxref{Shells Home Services,,, guix, GNU Guix Reference Manual}).  It
+sets up aliases and installs the three Bash startup files from
+@file{home/files}.
+
+@lisp
+(use-modules (gnu home services shells)
+             (r0man guix home bash))
+
+(home-environment
+  (packages home-bash-packages)
+  (services
+   (list (service home-bash-service-type
+                  home-bash-default-configuration))))
+@end lisp
+
+@defvar home-bash-default-configuration
+A @code{home-bash-configuration} record with the following fields set:
+
+@table @code
+@item aliases
+The aliases @code{..} and @code{...} to go up one or two directories;
+@code{e} for @command{emacsclient}; @code{ls}, @code{la} and @code{ll}
+for colored, long and long-with-hidden-files listings; and
+@code{chromium}, @code{firefox}, @code{slack} and @code{zoom}, which
+start the corresponding Flatpak application with @command{flatpak run}.
+
+@item bashrc
+The file @file{home/files/bashrc}, which is added to @file{~/.bashrc}.
+It sets the prompt, makes all terminals share one command history,
+sets @env{GPG_TTY}, and loads the shell integration of the Eat terminal
+emulator for Emacs when it is available.
+
+@item bash-profile
+The file @file{home/files/bash_profile}, which is added to
+@file{~/.bash_profile}.  It extends @env{PATH} with directories such as
+@file{~/bin} and @file{~/.local/bin} when they exist, adds the Flatpak
+export directories to @env{XDG_DATA_DIRS}, sources the Nix profile of
+the system when there is one, generates @env{LS_COLORS} with
+@command{vivid}, and sets
+variables for a number of SDKs that are only used when they are
+installed in the home directory.
+
+@item bash-logout
+The file @file{home/files/bash_logout}, which is added to
+@file{~/.bash_logout}.  It currently contains no commands.
+@end table
+
+The other fields keep their default values.
+@end defvar
+
+@defvar home-bash-packages
+The list of packages that the startup files above expect to find in the
+profile.  It currently contains @code{vivid}, which
+@file{bash_profile} uses to generate @env{LS_COLORS}; when
+@command{vivid} is missing, that step is skipped.  The list is also part
+of @code{packages-base} (@pxref{Package Lists}), so you only need it
+when you do not use that list.
+@end defvar
+
+To add your own aliases or snippets on top of the preset, extend the
+service rather than changing the preset (@pxref{Shells Home Services,
+@code{home-bash-extension},, guix, GNU Guix Reference Manual}):
+
+@lisp
+(simple-service 'my-bash-aliases
+                home-bash-service-type
+                (home-bash-extension
+                 (aliases '(("gs" . "git status")))))
+@end lisp
+
+@node Channels Preset
+@section Channels Preset
+@cindex channels, preset
+@cindex @file{channels.scm}, managed by Guix Home
+
+The @code{(r0man guix home channels)} module provides a list of channels
+for @code{home-channels-service-type}, the service that writes
+@file{~/.config/guix/channels.scm} (@pxref{Guix Home Services,,, guix,
+GNU Guix Reference Manual}).  With it, the channels that @command{guix
+pull} uses are part of the home environment instead of being a file you
+maintain by hand.
+
+@lisp
+(use-modules (gnu home services guix)
+             (r0man guix home channels))
+
+(home-environment
+  (services
+   (list (service home-channels-service-type
+                  home-channels-default-list))))
+@end lisp
+
+@defvar home-channels-default-list
+A list of four channels taken from @code{(r0man guix channels)}:
+@code{asahi-channel}, @code{guix-channel}, @code{nonguix-channel} and
+@code{r0man-guix-channel} (@pxref{Channel Specifications}).  The
+@code{guix} and @code{nonguix} channels are pinned to the commits
+recorded in that module.
+@end defvar
+
+The list contains neither this channel, @code{r0man-home}, nor
+@code{sops-guix}.  If you want @command{guix pull} to fetch them as
+well, add them to the value:
+
+@lisp
+(use-modules (r0man guix channels))
+
+(service home-channels-service-type
+         (cons* r0man-guix-home
+                sops-guix-channel
+                home-channels-default-list))
+@end lisp
+
+@quotation Note
+Because the value replaces the default of
+@code{home-channels-service-type}, it must contain a @code{guix}
+channel; this preset does.
+@end quotation
+
+@node Desktop Preset
+@section Desktop Preset
+@cindex D-Bus, preset
+@cindex desktop services, preset
+
+The @code{(r0man guix home desktop)} module provides a procedure that
+returns the desktop services to add to a home environment.  Today that
+is a single service, the D-Bus session bus provided by
+@code{home-dbus-service-type} (@pxref{Desktop Home Services,,, guix,
+GNU Guix Reference Manual}), and a configuration record lets you turn
+it off.
+
+@lisp
+(use-modules (r0man guix home desktop))
+
+(home-environment
+  (services
+   (append (make-home-dbus-services)
+           (list @dots{}))))
+@end lisp
+
+The home environments of this channel do not use this module; they
+instantiate @code{home-dbus-service-type} directly.
+
+@deffn {Procedure} make-home-dbus-services [@var{config}]
+Return a list of services for @var{config}, a
+@code{home-desktop-custom-configuration} record that defaults to
+@code{(home-desktop-custom-configuration)}.  The list contains one
+@code{home-dbus-service-type} service with its default value when the
+@code{enable-dbus?} field of @var{config} is true, and is empty
+otherwise.
+
+@lisp
+(make-home-dbus-services
+ (home-desktop-custom-configuration
+  (enable-dbus? #f)))
+@result{} ()
+@end lisp
+@end deffn
+
+@deftp {Data Type} home-desktop-custom-configuration
+Available @code{home-desktop-custom-configuration} fields are:
+
+@table @asis
+@item @code{enable-dbus?} (default: @code{#t})
+Whether to run the D-Bus session bus.
+@end table
+@end deftp
+
+@node GnuPG Preset
+@section GnuPG Preset
+@cindex GnuPG, preset
+@cindex gpg-agent, preset
+@cindex PIN entry program
+
+The @code{(r0man guix home gpg)} module provides two
+@code{home-gpg-agent-configuration} records for
+@code{home-gpg-agent-service-type}, the service that configures and
+runs @command{gpg-agent} (@pxref{GNU Privacy Guard,,, guix, GNU Guix
+Reference Manual}).  They differ only in the program that asks for
+your passphrase.
+
+Both records set the four cache fields---@code{default-cache-ttl},
+@code{default-cache-ttl-ssh}, @code{max-cache-ttl} and
+@code{max-cache-ttl-ssh}---to 86400 seconds, so that a passphrase you
+have entered is remembered for 24 hours.  All other fields keep their
+default values; in particular, the presets do not turn on
+@code{ssh-support?}.
+
+@lisp
+(use-modules (gnu home services gnupg)
+             (r0man guix home gpg))
+
+(home-environment
+  (services
+   (list (service home-gpg-agent-service-type
+                  home-gpg-gtk-configuration))))
+@end lisp
+
+@defvar home-gpg-gtk-configuration
+The configuration for graphical sessions.  Its @code{pinentry-program}
+field is @file{bin/pinentry-gtk-2} from the @code{pinentry-gtk2}
+package, which opens a dialog window.
+@end defvar
+
+@defvar home-gpg-tty-configuration
+The configuration for machines without a display.  Its
+@code{pinentry-program} field is @file{bin/pinentry} from the
+@code{pinentry-tty} package, which asks on the terminal.
+@end defvar
+
+To use a different cache duration, inherit from one of the presets:
+
+@lisp
+(service home-gpg-agent-service-type
+         (home-gpg-agent-configuration
+          (inherit home-gpg-tty-configuration)
+          (default-cache-ttl 3600)
+          (max-cache-ttl 3600)))
+@end lisp
+
+@quotation Note
+With the terminal PIN entry program, @command{gpg-agent} must know
+which terminal to ask on.  The Bash preset exports @env{GPG_TTY} for
+that purpose (@pxref{Bash Preset}); if you use another shell
+configuration, set the variable yourself.
+@end quotation
+
+@node Msmtp Preset
+@section Msmtp Preset
+@cindex msmtp, preset
+@cindex mail, sending
+@cindex Gmail, sending mail through
+
+The @code{(r0man guix home msmtp)} module provides a
+@code{home-msmtp-configuration} for @code{home-msmtp-service-type}, the
+service that writes the configuration of the @command{msmtp} SMTP
+client (@pxref{Mail Home Services,,, guix, GNU Guix Reference Manual}).
+
+The configuration declares a single account, named @code{roman}, which
+is also the default account.  It sends mail through
+@code{smtp.gmail.com} on port 587, with authentication, TLS and
+STARTTLS turned on.  The sender address and the user name are those of
+the author and are not parameters.  The only thing you can choose is
+how the password is obtained.
+
+@lisp
+(use-modules (gnu home services mail)
+             (r0man guix home msmtp))
+
+(home-environment
+  (services
+   (list (service home-msmtp-service-type
+                  home-msmtp-default-configuration))))
+@end lisp
+
+@deffn {Procedure} home-msmtp-gmail-configuration @
+  [#:password-eval "pass Gmail/Burningswell"]
+Return the @code{home-msmtp-configuration} described above.
+
+@var{password-eval} becomes the @code{password-eval} field of the
+account: a command that @command{msmtp} runs and whose output it uses
+as the password.  It is a string or a G-expression.  The default runs
+the @command{pass} password manager.
+
+Passing a G-expression lets you refer to a program in the store.  The
+MacBook environment uses this to read the password from a SOPS secret
+(@pxref{Secret Home Services}):
+
+@lisp
+(use-modules (guix gexp)
+             (r0man guix home services sops))
+
+(service home-msmtp-service-type
+         (home-msmtp-gmail-configuration
+          #:password-eval
+          #~#$home-sops-gmail-password-command))
+@end lisp
+@end deffn
+
+@defvar home-msmtp-default-configuration
+The result of calling @code{home-msmtp-gmail-configuration} without
+arguments: the account described above, with the password read by
+@command{pass}.
+@end defvar
+
+Because the account is the author's, these presets are of direct use
+only to the author.  For your own account, write a
+@code{home-msmtp-configuration}, using the definition in
+@file{modules/r0man/guix/home/msmtp.scm} as a template.
+
+@node Package Lists
+@section Package Lists
+@cindex packages, lists of
+@cindex package lists
+@cindex fonts
+
+The @code{(r0man guix home packages)} module exports three lists of
+packages for the @code{packages} field of a @code{home-environment}.
+They hold the packages that do not belong to a particular service:
+service types install their own packages, through a @code{packages}
+field in their configuration (@pxref{Home Services}).
+
+@lisp
+(use-modules (r0man guix home packages))
+
+(home-environment
+  (packages (append packages-base packages-desktop))
+  (services @dots{}))
+@end lisp
+
+@defvar packages-base
+Packages for every machine, with or without a display---about eighty of
+them.  They fall into these groups:
+
+@table @asis
+@item Build tools
+The GCC tool chain, Autoconf, Automake, CMake, GNU@tie{}Make,
+@command{pkg-config}, and Texinfo with @command{help2man} and
+@command{texi2html}.
+
+@item Command-line utilities
+Coreutils, @command{sed}, @command{file}, @command{tree},
+@command{ripgrep}, @command{jq}, @command{xmlstarlet}, @command{htop},
+@command{strace}, @command{pv}, @command{rlwrap}, @command{plocate},
+@command{zip} and @command{unzip}, @code{util-linux}, @code{vivid}, and
+the @command{dig} family from the @code{utils} output of
+@code{isc-bind}.
+
+@item Security and secrets
+GnuPG, GnuTLS, OpenSSL, the NSS certificates, @code{password-store},
+@code{age}, @code{sops} and Tor.
+
+@item Development
+Node.js, @code{python-virtualenv}, the GitHub command-line client,
+Graphviz, ImageMagick, PostgreSQL with @command{pgcli}, SQLite, Podman
+with @code{podman-compose}, and the @code{bin} output of GLib.
+
+@item Tree-sitter
+The Tree-sitter library, its command-line tool, and grammars for Bash,
+Clojure, CSS, Dockerfile, Go, HTML, JavaScript, JSDoc, JSON, Make,
+Markdown, Org, Python, Scheme, SCSS, SQL, TOML, XML and YAML.
+
+@item Mail
+@code{isync}, which provides @command{mbsync}, and @code{sendgmail}.
+
+@item Agents and task tracking
+@code{beads}, @code{gascity}, @code{parenmedic},
+@code{node-zed-industries-claude-agent-acp} and @code{whisper-cpp}.
+
+@item Hardware and network
+BlueZ, @code{wireless-tools}, @code{libatasmart} and @code{waypipe}.
+@end table
+
+@noindent
+The list also contains support packages such as @code{glibc-locales},
+@code{ncurses}, @code{shared-mime-info}, @code{libvterm} and
+@code{ispell}.  Read the module for the exact contents.
+@end defvar
+
+@defvar packages-desktop
+Packages for machines with a graphical session:
+
+@table @asis
+@item Fonts
+Fontconfig and fifteen font packages, among them DejaVu, Fira Code,
+Hack, Inconsolata, JetBrains Mono, Noto with its emoji font, Roboto,
+Source Code Pro, Terminus and Font Awesome.
+
+@item Applications
+@code{ghostty-latest}, Inkscape, MPlayer, Redshift and Flatpak.
+
+@item Desktop integration
+@code{gtk+}, which provides the settings schema of the GTK file
+chooser, @code{xdg-desktop-portal} and @code{xdg-desktop-portal-gtk}.
+@end table
+@end defvar
+
+@defvar packages-aarch64
+Packages that are only installed on @code{aarch64-linux} machines.  The
+list is currently empty; it exists so that the MacBook environment has
+a place for such packages.
+@end defvar
+
+Some elements of these lists are not plain packages but two-element
+lists of a package and an output name, such as the @code{utils} output
+of @code{isc-bind}.  The @code{packages} field accepts both, so you can
+@code{append} or @code{cons} onto the lists freely, but keep that in
+mind if you @code{map} or @code{filter} over them.
+
+@node Power Management Preset
+@section Power Management Preset
+@cindex battery, preset
+@cindex batsignal, preset
+@cindex power management, preset
+
+The @code{(r0man guix home pm)} module provides a
+@code{home-batsignal-configuration} for
+@code{home-batsignal-service-type}, the service that runs the
+@command{batsignal} daemon to notify you when the battery runs low
+(@pxref{Power Management Home Services,,, guix, GNU Guix Reference
+Manual}).
+
+@lisp
+(use-modules (gnu home services pm)
+             (r0man guix home pm))
+
+(home-environment
+  (services
+   (list (service home-batsignal-service-type
+                  home-batsignal-default-configuration))))
+@end lisp
+
+@defvar home-batsignal-default-configuration
+A @code{home-batsignal-configuration} record with every field at its
+default value.  Using it is equivalent to instantiating
+@code{home-batsignal-service-type} without a value.
+@end defvar
+
+@node Sound Preset
+@section Sound Preset
+@cindex sound, preset
+@cindex PipeWire, preset
+@cindex Apple Silicon, sound
+
+The @code{(r0man guix home sound)} module provides the sound services
+for Apple Silicon machines as a list.  The PipeWire service it uses is
+not the one from Guix: it is @code{home-pipewire-service-type} from the
+@code{(asahi guix home services sound)} module of the @code{asahi}
+channel.
+
+@lisp
+(use-modules (r0man guix home sound))
+
+(home-environment
+  (services
+   (append home-pipewire-services-m1
+           (list @dots{}))))
+@end lisp
+
+@defvar home-pipewire-services-m1
+A list with one service: the @code{asahi} channel's
+@code{home-pipewire-service-type} with its default value.
+@end defvar
+
+The MacBook environment does not use this variable; it instantiates the
+same service type directly (@pxref{M1 Home Environment}).
+
+@quotation Note
+Guix has a service type with the same name in @code{(gnu home services
+sound)} (@pxref{Sound Home Services,,, guix, GNU Guix Reference
+Manual}).  If your configuration imports both modules, the two
+bindings clash; import one of them with a prefix, as this module does.
+@end quotation
+
+@node OpenSSH Preset
+@section OpenSSH Preset
+@cindex OpenSSH, preset
+@cindex SSH, preset
+@cindex connection sharing, with OpenSSH
+
+The @code{(r0man guix home ssh)} module provides a
+@code{home-openssh-configuration} for @code{home-openssh-service-type},
+the service that writes @file{~/.ssh/config} and
+@file{~/.ssh/authorized_keys} (@pxref{Secure Shell,,, guix, GNU Guix
+Reference Manual}).  The preset is tuned for working on remote machines
+from Emacs, where many short-lived connections go to the same host.
+
+@defvar home-openssh-default-configuration
+A @code{home-openssh-configuration} record with the following fields
+set:
+
+@table @code
+@item add-keys-to-agent
+@code{"yes"}: a key is added to the running agent the first time it is
+used.
+
+@item authorized-keys
+A list with one file, the author's SSH public key from
+@file{home/files/ssh}.
+
+@item hosts
+Four @code{openssh-host} blocks, in this order:
+
+@table @asis
+@item All hosts except @code{localhost}, @code{127.0.0.1} and @code{::1}
+Compression is turned on, and connections are shared: the first
+connection to a host becomes a master (@code{ControlMaster auto}) with
+its socket in @file{~/.ssh}, and it stays open for four hours after
+the last session ends (@code{ControlPersist 4h}).  Later connections to
+the same host reuse it and start without a new handshake.
+
+@item All hosts
+Keep-alive messages are sent every 10 seconds, and the connection is
+dropped after two of them go unanswered (@code{ServerAliveInterval 10},
+@code{ServerAliveCountMax 2}).  This makes a master connection whose
+network path has died---after a suspend or a change of network---go
+away within about 20 seconds instead of blocking every later
+connection.  Connecting gives up after 10 seconds
+(@code{ConnectTimeout 10}), and the @env{COLORTERM} variable is sent to
+the server (@code{SendEnv COLORTERM}).
+
+@item @code{localhost}
+Agent forwarding is turned on.
+
+@item @code{www.asahi-guix.org}
+Agent forwarding is turned on.
+@end table
+@end table
+@end defvar
+
+@quotation Warning
+Do not use this preset unchanged on your own machine.  Its
+@code{authorized-keys} field installs the author's public key in
+@file{~/.ssh/authorized_keys}, which would allow the author to log in
+to your account wherever an SSH server accepts that file.  Inherit from
+the preset and replace the field, as shown below.
+@end quotation
+
+The example keeps the connection settings, installs your own key, and
+adds the agent that @code{add-keys-to-agent} relies on:
+
+@lisp
+(use-modules (gnu home services ssh)
+             (guix gexp)
+             (r0man guix home ssh))
+
+(home-environment
+  (services
+   (list (service home-openssh-service-type
+                  (home-openssh-configuration
+                   (inherit home-openssh-default-configuration)
+                   (authorized-keys
+                    (list (local-file "ada.pub")))))
+         (service home-ssh-agent-service-type))))
+@end lisp
+
+@noindent
+Use @code{(authorized-keys '())} if nobody should log in with a key.
+
+The preset does not start an agent.  Add
+@code{home-ssh-agent-service-type}, as above, or use the GnuPG agent
+with SSH support instead.
+
+@node Tmux Preset
+@section Tmux Preset
+@cindex tmux, preset
+@cindex terminal multiplexer, preset
+@cindex true color, in tmux
+
+The @code{(r0man guix home tmux)} module provides tmux as a list of
+services.  Guix has no dedicated tmux service type, so the list is
+built from two extensions of essential services (@pxref{Essential Home
+Services,,, guix, GNU Guix Reference Manual}).
+
+@lisp
+(use-modules (r0man guix home tmux))
+
+(home-environment
+  (services
+   (append home-tmux-services
+           (list @dots{}))))
+@end lisp
+
+@defvar home-tmux-services
+A list of two services:
+
+@itemize
+@item
+an extension of @code{home-profile-service-type} that adds the
+@code{tmux} package to the profile;
+
+@item
+an extension of @code{home-files-service-type} that installs
+@file{home/files/tmux.conf} as @file{~/.tmux.conf}.
+@end itemize
+@end defvar
+
+The configuration file sets @code{tmux-256color} as the terminal type
+inside tmux and declares 24-bit color support for Ghostty and for
+@code{xterm-256color} and @code{xterm-direct} terminals.  It also turns
+on mouse support, shortens the escape time to 10 milliseconds so that
+key combinations with @key{Alt} are recognized, numbers windows and
+panes from 1, and renumbers windows when one is closed.
+
+The variable is a list, not a service type, so there is nothing to
+configure.  To use a different configuration file, do not include the
+list; write the two @code{simple-service} forms yourself, following
+@file{modules/r0man/guix/home/tmux.scm}.
+
+@node XDG Preset
+@section XDG Preset
+@cindex XDG, preset
+@cindex MIME types, default applications
+@cindex default applications
+@cindex desktop entries
+
+The @code{(r0man guix home xdg)} module provides a
+@code{home-xdg-mime-applications-configuration} for
+@code{home-xdg-mime-applications-service-type}, from the @code{(gnu
+home services xdg)} module of Guix (@pxref{XDG Home Services,,, guix,
+GNU Guix Reference Manual}).  That service writes the
+@file{mimeapps.list} file, which tells desktop programs which
+application opens which kind of file or link, and creates additional
+desktop entries.
+
+@lisp
+(use-modules (gnu home services xdg)
+             (r0man guix home xdg))
+
+(home-environment
+  (services
+   (list (service home-xdg-mime-applications-service-type
+                  home-xdg-mime-applications-default-configuration))))
+@end lisp
+
+@defvar home-xdg-mime-applications-default-configuration
+A @code{home-xdg-mime-applications-configuration} record with the
+following fields set:
+
+@table @code
+@item default
+The default applications:
+
+@table @asis
+@item LibreWolf (@file{librewolf.desktop})
+@code{text/html} and the @code{http} and @code{https} URL schemes.
+
+@item Emacs client (@file{emacsclient.desktop})
+@code{text/plain}, @code{inode/directory}, and the @code{soundklaus}
+URL scheme.
+
+@item Evince (@file{org.gnome.Evince.desktop})
+@code{application/pdf}.
+
+@item Slack and Zoom
+The @code{slack} and @code{zoommtg} URL schemes, handled by the desktop
+entries of the Flatpak applications.
+
+@item Claude Desktop (@file{ClaudeDesktop.desktop})
+The @code{claude} URL scheme.
+
+@item Zscaler (@file{ZSTray.desktop})
+@code{application/x-zstray} and the @code{zsa} URL scheme.
+@end table
+
+@item desktop-entries
+Two desktop entries, which the service creates because no package
+provides them: @file{ClaudeDesktop.desktop}, which runs
+@file{/usr/bin/claude-desktop}, and @file{ZSTray.desktop}, which runs
+@file{/opt/zscaler/scripts/zstray_desktop.sh}.
+@end table
+@end defvar
+
+The preset only records associations; it installs none of the
+applications.  A default that names a desktop entry which is not
+installed has no effect.  The two entries in @code{desktop-entries}
+point to programs outside the store, which exist only on a machine
+where that software has been installed by other means; leave them out
+elsewhere:
+
+@lisp
+(service home-xdg-mime-applications-service-type
+         (home-xdg-mime-applications-configuration
+          (inherit home-xdg-mime-applications-default-configuration)
+          (desktop-entries '())))
+@end lisp

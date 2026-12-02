@@ -1,0 +1,143 @@
+@node Deployment
+@chapter Deployment
+@cindex deployment
+@cindex @command{guix deploy}
+
+Besides @command{guix system reconfigure}, which you run on the machine
+itself (@pxref{Getting Started}), an operating system of this channel
+can be installed on a running machine over SSH with
+@command{guix deploy} (@pxref{Invoking guix deploy,,, guix, GNU Guix
+Reference Manual}).  A deployment builds the system, copies it to the
+target, and switches the target to a new system generation, just like a
+reconfiguration does.
+
+@menu
+* Deployment Specifications::   The machines this channel can deploy.
+* Invoking the Deployment::     Running @command{guix deploy}.
+@end menu
+
+@node Deployment Specifications
+@section Deployment Specifications
+@cindex deployment specification
+@cindex machines, deployment
+
+A @dfn{deployment specification} is a file that evaluates to a list of
+@code{machine} records.  Each record pairs an @code{operating-system}
+with the way to reach the machine it is deployed to.  Specifications
+live under @file{modules/r0man/guix/deploy/}.
+
+There is currently one, @file{modules/r0man/guix/deploy/m1.scm}, the
+@code{(r0man guix deploy m1)} module.  It deploys
+@code{m1-operating-system} (@pxref{M1 Operating System}) to the machine
+it is run on, through the SSH server on @code{localhost}:
+
+@lisp
+(define-module (r0man guix deploy m1)
+  #:use-module (r0man guix system m1)
+  #:use-module (gnu machine)
+  #:use-module (gnu machine ssh))
+
+(define machines
+  (list (machine
+         (operating-system m1-operating-system)
+         (environment managed-host-environment-type)
+         (configuration (machine-ssh-configuration
+                         (allow-downgrades? #t)
+                         (host-name "localhost")
+                         (identity "~/.ssh/id_rsa")
+                         (system "aarch64-linux"))))))
+
+machines
+@end lisp
+
+The fields of the @code{machine-ssh-configuration} have the following
+effect:
+
+@table @asis
+@item @code{host-name}
+The machine to connect to, here @code{"localhost"}.  To deploy to the
+MacBook from another computer, change this to its host name or address.
+
+@item @code{identity}
+The SSH private key to authenticate with, @file{~/.ssh/id_rsa}.
+
+@item @code{system}
+The system type of the target, @code{"aarch64-linux"}.
+
+@item @code{allow-downgrades?}
+@code{#t}, which lets the deployment proceed when the channels of the
+deploying Guix are older than those the running system was built from.
+Without it, @command{guix deploy} refuses such a downgrade.
+@end table
+
+@noindent
+The @code{user} and @code{port} fields are not set, so the connection is
+made as @code{root} on port 22.  No @code{host-key} is given either;
+@command{guix deploy} then warns that a @code{machine-ssh-configuration}
+without a host key is deprecated, and relies on your
+@file{~/.ssh/known_hosts} file to authenticate the target.
+
+The @code{managed-host-environment-type} environment means that the
+target is an existing machine that already runs Guix System, as opposed
+to one that the deployment would have to create.
+
+To deploy another machine, add a module next to this one that evaluates
+to a list of @code{machine} records, and add it to @code{SOURCES} in
+@file{Makefile.am} (@pxref{Contributing}).
+
+@node Invoking the Deployment
+@section Invoking the Deployment
+@cindex deploying the M1 system
+
+The target must meet these requirements:
+
+@itemize
+@item
+It runs Guix System with an SSH server.  All the operating systems of
+this channel include @code{%openssh-service} (@pxref{System Service
+Presets}).
+
+@item
+The @code{root} account accepts the public key that matches the
+@code{identity} file.  @code{%openssh-service} allows @code{root} to log
+in with a key, but declares no authorized keys; you have to add the
+public key to @file{/root/.ssh/authorized_keys} on the target yourself.
+
+@item
+The target accepts store items signed by the machine that runs the
+deployment.  This is the case when both are the same machine; otherwise
+authorize the signing key of the deploying machine on the target with
+@command{guix archive --authorize}, as described in the Guix manual.
+@end itemize
+
+From the top of the repository, check what would be deployed without
+changing anything:
+
+@example
+guix deploy -L modules --dry-run modules/r0man/guix/deploy/m1.scm
+@end example
+
+@noindent
+Then deploy:
+
+@example
+guix deploy -L modules modules/r0man/guix/deploy/m1.scm
+@end example
+
+After a deployment, you can run a command on the deployed machines with
+@option{--execute}, for instance to restart a service, and return to the
+previous system generation with @option{--roll-back}:
+
+@example
+guix deploy -L modules modules/r0man/guix/deploy/m1.scm \
+  -x -- herd restart sops-secrets
+guix deploy -L modules modules/r0man/guix/deploy/m1.scm --roll-back
+@end example
+
+@quotation Note
+The operating system that is deployed contains the home environment of
+the user and the declarations of the system secrets (@pxref{M1 Operating
+System}).  The secrets themselves are not copied in clear text: the
+store only receives the encrypted file, which the target decrypts with
+its own host key (@pxref{System Secrets}).
+@end quotation

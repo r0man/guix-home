@@ -1,0 +1,96 @@
+name: Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+# Publish the HTML manual built from doc/ to GitHub Pages.  The build job
+# fails on a broken `make html', on any makeinfo warning, and when the
+# output is not self-contained (the stylesheet must be inlined into every
+# page), so a regression fails the publish instead of shipping a broken
+# site.  Nothing is committed to any branch.
+#
+# Pages must be configured with "GitHub Actions" as the source.
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # `make html' only runs makeinfo, so Guix is not needed here.
+      # `configure' looks for Guile (GUILE_PKG, GUILE_PROGS) and makeinfo.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y texinfo guile-3.0 guile-3.0-dev autoconf automake pkg-config
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      # `make html' recurses into doc/ and does not compile any Guile
+      # module.
+      - name: Build HTML manual
+        run: |
+          ./bootstrap
+          ./configure
+          make html
+
+      # makeinfo exits successfully when it only has warnings to report,
+      # so run it once more and fail if it prints anything at all.
+      - name: Check for makeinfo warnings
+        working-directory: doc
+        run: |
+          set -eu
+          makeinfo --error-limit=0 --no-split -o /dev/null \
+            r0man-guix-home.texi 2> makeinfo.log || true
+          makeinfo --error-limit=0 --html --css-include=manual.css \
+            -o "$RUNNER_TEMP/strict-html" \
+            r0man-guix-home.texi 2>> makeinfo.log || true
+          if test -s makeinfo.log; then
+            cat makeinfo.log >&2
+            echo 'makeinfo reported warnings or errors' >&2
+            exit 1
+          fi
+
+      - name: Verify the manual is self-contained
+        run: |
+          set -eu
+          test -f doc/r0man-guix-home.html/index.html
+          grep -q '<style' doc/r0man-guix-home.html/index.html
+          if grep -R -q 'rel="stylesheet"' doc/r0man-guix-home.html; then
+            echo 'external stylesheet link found in HTML output' >&2
+            exit 1
+          fi
+          if grep -RE -q '<script[^>]*src=' doc/r0man-guix-home.html; then
+            echo 'external script link found in HTML output' >&2
+            exit 1
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: doc/r0man-guix-home.html
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

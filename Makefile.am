@@ -1,3 +1,10 @@
+# Build the Guile modules first, then the manual in doc/.
+SUBDIRS = . doc
+
+# `make distcheck' runs `make dvi' by default, which needs TeX.  The
+# development shell has no TeX, so check the HTML manual instead.
+AM_DISTCHECK_DVI_TARGET = html
+
 bin_SCRIPTS =
 
 # Handle substitution of fully-expanded Autoconf variables.
@@ -165,6 +172,7 @@ SOURCES = \
   modules/r0man/guix/home/services/niri.scm \
   modules/r0man/guix/home/services/nix.scm \
   modules/r0man/guix/home/services/pi.scm \
+  modules/r0man/guix/home/services/playerctl.scm \
   modules/r0man/guix/home/services/rofi.scm \
   modules/r0man/guix/home/services/sops.scm \
   modules/r0man/guix/home/services/stumpwm.scm \
@@ -179,6 +187,7 @@ SOURCES = \
   modules/r0man/guix/secrets.scm \
   modules/r0man/guix/system/base.scm \
   modules/r0man/guix/system/desktop.scm \
+  modules/r0man/guix/system/m1-runner-vm.scm \
   modules/r0man/guix/system/m1-test.scm \
   modules/r0man/guix/system/m1.scm \
   modules/r0man/guix/system/services/auditd.scm \
@@ -212,7 +221,8 @@ SOURCES = \
 UNIT_TESTS = \
   tests/r0man/guix/smoke.scm \
   tests/r0man/guix/home/agent-settings.scm \
-  tests/r0man/guix/home/environments.scm
+  tests/r0man/guix/home/environments.scm \
+  tests/r0man/guix/manual.scm
 
 # VM-based tests — run by `make check-system` with
 # R0MAN_RUN_SYSTEM_TESTS=1.  Each boots a QEMU VM under marionette,
@@ -272,6 +282,11 @@ check-system:
 clean-go:
 	-$(RM) $(GOBJECTS)
 .PHONY: clean-go
+
+# `pre-inst-env' points XDG_CACHE_HOME at .cache in the build tree, where
+# Guile then keeps its auto-compilation cache.
+clean-local:
+	-rm -rf .cache
 
 CLEANFILES =					\
   $(GOBJECTS)					\

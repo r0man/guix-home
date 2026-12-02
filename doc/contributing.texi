@@ -1,0 +1,630 @@
+@node Contributing
+@chapter Contributing
+@cindex contributing
+@cindex hacking
+
+This chapter explains how to work on the channel itself: how to build
+and test it from a checkout, how to add services and packages following
+its conventions, and how to build and extend this manual.
+
+The repository is a regular Guix channel, so its modules can be used
+straight from a checkout with the @option{-L modules} option of the
+@command{guix} commands (@pxref{Getting Started}).  It also has a GNU
+build system, with Autoconf and Automake, that compiles every module
+with warnings enabled, runs the test suite and builds this manual.  Use
+it to check a change before you commit it.
+
+@menu
+* Building from a Checkout::    The development shell and the build.
+* Running the Tests::           Unit tests and system tests.
+* Adding a Home Service::       Conventions for new home service types.
+* Adding Packages::             Where a new package goes.
+* Continuous Integration::      What runs on GitHub.
+* Building the Manual::         Info, HTML, and the rules for the manual.
+@end menu
+
+@node Building from a Checkout
+@section Building from a Checkout
+@cindex building, from a checkout
+@cindex development shell
+@cindex @file{guix.scm}
+
+The @file{guix.scm} file at the top of the repository defines the
+channel as a package, @code{guile-r0man-home}, whose inputs are
+everything the build needs: Autoconf, Automake, Guile, Guix, pkg-config,
+Texinfo, and the modules of the channels this one depends on.  Enter a
+shell with these inputs:
+
+@example
+guix shell -D -f guix.scm
+@end example
+
+@noindent
+You can isolate the shell from the rest of your system by adding
+@option{--pure}, or @option{--pure --container} (@pxref{Invoking guix
+shell,,, guix, GNU Guix Reference Manual}).
+
+In that shell, generate the build system, configure and build:
+
+@example
+./bootstrap
+./configure
+make -j$(nproc)
+@end example
+
+@noindent
+@command{./bootstrap} runs @command{autoreconf}.
+@command{./configure} looks for Guile 3.0 and for @command{makeinfo},
+and fails when either is missing.  @command{make} compiles every module
+listed in @code{SOURCES} in @file{Makefile.am} with the
+@option{-Wunbound-variable}, @option{-Warity-mismatch} and
+@option{-Wformat} warnings, then builds the manual in @file{doc/}.
+
+@cindex cross-channel dependencies
+@cindex @env{R0MAN_EXTRA_LOAD_PATH}
+The modules of this channel import modules of other channels: Nonguix,
+Asahi Guix, the r0man Guix Channel and sops-guix.  The development
+shell provides them as ordinary packages (@code{guile-nonguix},
+@code{guile-asahi-guix}, @code{guile-r0man-channel} and
+@code{guile-sops-guix}, defined in @file{guix.scm}), so that their
+modules are found even in a container.  Each of these packages is pinned
+to a commit of its channel in @file{guix.scm}.  When a module of this
+channel starts to use something a pinned commit does not have yet, the
+build fails with an ``unbound variable'' or ``no code for module''
+error; update the commit and the hash of that package in
+@file{guix.scm}.
+
+To build against a local checkout of a channel instead, list the
+directories that contain its modules in the @env{R0MAN_EXTRA_LOAD_PATH}
+environment variable, separated by colons.  They take precedence over
+the packages of the shell:
+
+@example
+export R0MAN_EXTRA_LOAD_PATH=/src/asahi-guix/modules:/src/guix-channel/modules
+make -j$(nproc)
+@end example
+
+@noindent
+With @option{--pure}, pass
+@option{--preserve=^R0MAN_EXTRA_LOAD_PATH$} to @command{guix shell} so
+that the variable reaches the shell.
+
+@cindex @command{pre-inst-env}
+The @command{configure} script generates @file{pre-inst-env}, a wrapper
+that runs a command in the environment of the build tree.  It puts the
+compiled and source modules of the checkout, followed by the directories
+in @env{R0MAN_EXTRA_LOAD_PATH}, on @env{GUILE_LOAD_PATH},
+@env{GUILE_LOAD_COMPILED_PATH} and @env{GUIX_PACKAGE_PATH}.  The build
+and the test suite use it; you can use it as well, for instance to try a
+module in a REPL:
+
+@example
+./pre-inst-env guix repl
+@end example
+
+@noindent
+@command{pre-inst-env} also sets @env{XDG_CACHE_HOME} to
+@file{.cache} in the build tree.  This keeps Guile from loading stale
+object files from @file{~/.cache/guile/ccache} that were compiled
+against another revision of Guix, which shows up as ``unbound variable''
+errors from within Guix macros.
+
+When you add a file to the repository, list it in @file{Makefile.am}:
+Guile modules in @code{SOURCES}, and every other file that the modules
+refer to (configuration files, scripts, encrypted secrets) in
+@code{NOCOMP_SOURCES}.  The lists are explicit on purpose; a file that
+is missing there is neither compiled nor installed nor distributed.
+
+@node Running the Tests
+@section Running the Tests
+@cindex tests
+@cindex test suite
+@cindex system tests
+
+The test suite has two parts.  The @dfn{unit tests} are fast and run
+without a virtual machine:
+
+@example
+make check
+@end example
+
+@noindent
+The @dfn{system tests} each boot a QEMU virtual machine driven by a
+marionette, as the system tests of Guix do.  They need a running Guix
+daemon, and KVM to finish in reasonable time:
+
+@example
+make check-system
+@end example
+
+@noindent
+@command{make check-system} sets the @env{R0MAN_RUN_SYSTEM_TESTS}
+environment variable to @code{1} and runs the files listed in
+@code{SYSTEM_TEST_FILES}.  Without that variable, a system test file
+skips its tests.  To run a subset, name the files in
+@env{SYSTEM_TESTS_FILTER}:
+
+@example
+SYSTEM_TESTS_FILTER=tests/r0man/guix/systems/base.scm make check-system
+@end example
+
+Each test file is run through @file{build-aux/test-driver.scm} and
+@command{pre-inst-env}, and leaves a @file{.log} and a @file{.trs} file
+next to it; look at the log when a test fails.
+
+The tests are SRFI-64 test suites, laid out as follows:
+
+@table @file
+@item tests/r0man/guix/smoke.scm
+Loads modules of the channel and checks that a known export of each is
+bound.  It catches typos and broken imports across the channel without
+building anything.
+
+@item tests/r0man/guix/home/environments.scm
+Loads each home environment module and checks that it exports a
+@code{home-environment} record (@pxref{Home Environments}).
+
+@item tests/r0man/guix/home/agent-settings.scm
+Tests the managed settings files of the coding agent services
+(@pxref{Coding Agent Home Services}).  The part that builds and runs an
+activation script needs the Guix daemon and is skipped when none is
+reachable.
+
+@item tests/r0man/guix/manual.scm
+Checks this manual against the modules: every service type and every
+field of every configuration record must be documented, and the manual
+must not document what no longer exists (@pxref{Building the Manual}).
+
+@item tests/r0man/guix/systems/base.scm
+A system test.  It boots a minimal operating system and checks that the
+basic Shepherd services start; it validates the test infrastructure
+itself.
+
+@item tests/r0man/guix/home/bash.scm
+A system test.  It boots a system with a home environment for a test
+user and checks that the home environment is activated.
+@end table
+
+The files under @file{tests/} are thin: the definitions of the system
+tests live in modules of the channel, so that they are compiled with the
+rest.
+
+@table @code
+@item (r0man guix tests)
+Exports @code{%r0man-simple-os}, the minimal operating system the system
+tests boot, the @code{r0man-simple-operating-system} macro, which
+returns that system with additional services, and
+@code{%r0man-marionette-qemu-args}.  The system tests do not boot
+@code{m1-operating-system}: its kernel, boot loader and encrypted root
+device do not work in a stock QEMU virtual machine.
+
+@item (r0man guix tests runner)
+Exports @code{%run-system-tests?}, the parameter initialized from
+@env{R0MAN_RUN_SYSTEM_TESTS}, and @code{run-system-test}, which builds
+a system test and returns whether it succeeded.
+
+@item (r0man guix tests systems base)
+@itemx (r0man guix tests home bash)
+The system test definitions, one module per test, mirroring the names of
+the files under @file{tests/}.
+
+@item (r0man guix build marionette)
+SRFI-64 assertions for use inside a marionette, such as
+@code{test-assert-service-running}, @code{test-assert-file-exists} and
+@code{test-assert-home-activated}.
+@end table
+
+To add a unit test, create the file under @file{tests/r0man/guix/} and
+add it to @code{UNIT_TESTS} in @file{Makefile.am}.  To add a system
+test, add the module that defines it to @code{SOURCES}, and the file
+that runs it to @code{SYSTEM_TEST_FILES}.
+
+@node Adding a Home Service
+@section Adding a Home Service
+@cindex home service, adding
+@cindex service type conventions
+
+Home services are defined as proper service types with a configuration
+record, not as bare lists of @code{simple-service} instances.  A
+service type has a default value, so it works without configuration; it
+can be extended by other services; and its record documents what can be
+customized.  @xref{Home Services}, for the existing ones, and
+@ref{Defining Services,,, guix, GNU Guix Reference Manual}, for the
+underlying concepts.
+
+@menu
+* Home Service Template::       The shape of a home service module.
+* Home Service Conventions::    Names, records and extensions.
+* Home Service Checklist::      Everything a new service needs.
+@end menu
+
+@node Home Service Template
+@subsection Home Service Template
+@cindex home service, template
+
+A home service lives in its own module,
+@code{(r0man guix home services @var{name})}, in the file
+@file{modules/r0man/guix/home/services/@var{name}.scm}.  The module
+below is a complete example for an imaginary program called
+@command{frob}:
+
+@lisp
+(define-module (r0man guix home services frob)
+  #:use-module (gnu home services)
+  #:use-module (gnu packages frob)
+  #:use-module (gnu services)
+  #:use-module (guix gexp)
+  #:use-module (guix records)
+  #:export (home-frob-configuration
+            home-frob-service-type))
+
+;; The configuration record.  Every field has a default.
+(define-record-type* <home-frob-configuration>
+  home-frob-configuration make-home-frob-configuration
+  home-frob-configuration?
+  (color-theme home-frob-color-theme
+               (default "nord")
+               (description "Color theme name."))
+  (packages home-frob-packages
+            (default (list frob))
+            (description "List of packages to install.")))
+
+;; Extension procedures: each takes the configuration and returns
+;; what the extended service expects.
+(define (home-frob-files config)
+  "Return the alist of configuration files to deploy."
+  `((".config/frob/frob.conf"
+     ,(mixed-text-file "frob.conf"
+                       "color_theme = "
+                       (home-frob-color-theme config) "\n"))))
+
+(define (home-frob-profile-packages config)
+  "Return the list of packages to install."
+  (home-frob-packages config))
+
+(define home-frob-service-type
+  (service-type
+   (name 'home-frob)
+   (extensions
+    (list (service-extension home-files-service-type
+                             home-frob-files)
+          (service-extension home-profile-service-type
+                             home-frob-profile-packages)))
+   (default-value (home-frob-configuration))
+   (description
+    "Install and configure frob for the user.")))
+@end lisp
+
+A home environment then uses the service with its defaults, or with a
+customized record:
+
+@lisp
+;; Use the defaults.
+(service home-frob-service-type)
+
+;; Or customize.
+(service home-frob-service-type
+         (home-frob-configuration
+          (color-theme "gruvbox")))
+@end lisp
+
+@node Home Service Conventions
+@subsection Home Service Conventions
+@cindex home service, naming conventions
+
+Names follow those of Guix, with the @code{home-} prefix:
+
+@table @asis
+@item Module
+@code{(r0man guix home services @var{name})}.
+
+@item Service type
+@code{home-@var{name}-service-type}; the @code{name} field of the
+service type is the symbol @code{home-@var{name}}.
+
+@item Configuration record
+The record type is @code{<home-@var{name}-configuration>}, its
+constructor @code{home-@var{name}-configuration}, and its predicate
+@code{home-@var{name}-configuration?}.
+
+@item Field accessors
+@code{home-@var{name}-@var{field}}.
+
+@item Extension procedures
+Named after what they return, for example
+@code{home-@var{name}-files} for @code{home-files-service-type},
+@code{home-@var{name}-profile-packages} for
+@code{home-profile-service-type},
+@code{home-@var{name}-shepherd-services} for
+@code{home-shepherd-service-type} and
+@code{home-@var{name}-environment-variables} for
+@code{home-environment-variables-service-type}.  Take care that the name
+of an extension procedure does not clash with a field accessor: a
+@code{packages} field already defines @code{home-@var{name}-packages}.
+@end table
+
+For the configuration record:
+
+@itemize
+@item
+Give every field a sensible default, so that @code{(service
+home-@var{name}-service-type)} works on its own.  Set the
+@code{default-value} of the service type to a record built with the
+defaults.
+
+@item
+Use descriptive field names, and end the names of boolean fields with a
+question mark.
+
+@item
+Keep the record small.  Add a field for what someone may reasonably want
+to change, not for every option of the program.
+
+@item
+Give each field a @code{description}.
+
+@item
+Provide a @code{packages} field that lists the packages the service adds
+to the profile, so that a package can be replaced or left out.
+@end itemize
+
+An extension procedure takes the configuration record and returns the
+value the extended service expects: a list of packages for
+@code{home-profile-service-type}, a list of two-element lists of a file
+name relative to the home directory and a file-like object for
+@code{home-files-service-type}, and so on (@pxref{Essential Home
+Services,,, guix, GNU Guix Reference Manual}).  Files that are not
+generated go under @file{modules/r0man/guix/home/files/} and are
+referred to with @code{local-file}.
+
+@node Home Service Checklist
+@subsection Home Service Checklist
+@cindex home service, checklist
+
+A new home service is complete when all of the following is done:
+
+@enumerate
+@item
+The module exists under @file{modules/r0man/guix/home/services/} and
+exports the service type and the configuration record
+(@pxref{Home Service Template}).
+
+@item
+The module is listed in @code{SOURCES} in @file{Makefile.am}, and the
+files it refers to with @code{local-file} are listed in
+@code{NOCOMP_SOURCES} (@pxref{Building from a Checkout}).
+
+@item
+The service is added to the @code{services} of the home environments
+that should have it, in
+@file{modules/r0man/guix/home/environments/} (@pxref{Home
+Environments}).
+
+@item
+The service is documented in this manual, in the section of
+@ref{Home Services} it belongs to: a @code{@@defvar} entry for the
+service type, and a @code{@@deftp} entry for the configuration record
+with an @code{@@item} for every field (@pxref{Building the Manual}).
+
+@item
+The environments still build, and the tests pass:
+
+@example
+guix home -L modules --dry-run reconfigure \
+  modules/r0man/guix/home/environments/m1.scm
+make check
+@end example
+@end enumerate
+
+@node Adding Packages
+@section Adding Packages
+@cindex packages, adding
+
+This channel does not define packages; package definitions belong in the
+r0man Guix Channel or in Guix itself.  What you add here is a reference
+to an existing package, and where it goes depends on who needs it:
+
+@table @asis
+@item All home environments
+Add the package to @code{packages-base} in
+@file{modules/r0man/guix/home/packages.scm}.
+
+@item Graphical home environments only
+Add it to @code{packages-desktop} in the same file.
+
+@item AArch64 machines only
+Add it to @code{packages-aarch64} in the same file.
+
+@item One service
+Add it to the default of the @code{packages} field of that service's
+configuration record, so that it is installed only where the service is
+used.
+
+@item The whole system
+Add it to the @code{packages} of the operating system
+(@pxref{Operating Systems}).
+@end table
+
+@noindent
+@xref{Home Configuration Presets}, for the description of the three
+package lists.  Each home environment chooses the lists it appends;
+the @code{m1} environment, for example, uses all three.
+
+Import the module that defines the package in the file you change; find
+it with @command{guix search} or @command{guix show}.  Then check that
+the environment still builds:
+
+@example
+guix home -L modules --dry-run reconfigure \
+  modules/r0man/guix/home/environments/m1.scm
+@end example
+
+@node Continuous Integration
+@section Continuous Integration
+@cindex continuous integration
+@cindex GitHub Actions, workflows
+
+Three GitHub Actions workflows, under @file{.github/workflows/}, check
+the repository:
+
+@table @file
+@item test.yml
+Runs on every push.  It installs Guix, clones the Asahi Guix channel,
+the r0man Guix Channel and sops-guix, and, inside @command{guix shell -D
+-f guix.scm --pure} with @env{R0MAN_EXTRA_LOAD_PATH} pointing at the
+clones, runs
+@command{./bootstrap}, @command{./configure}, @command{make} and
+@command{make check}.  The system tests are not run, because the hosted
+runners do not provide KVM; run @command{make check-system} locally
+(@pxref{Running the Tests}).
+
+@item build.yml
+Runs once a day and on demand.  It installs Guix with the latest
+revisions of the Guix, Nonguix, Asahi Guix and r0man Guix channels and
+runs @command{guix home reconfigure} for the @code{m1} home environment.
+It detects when a change in one of the channels breaks the
+configuration.
+
+@item pages.yml
+Runs on every push to the @code{main} branch and on demand.  It builds
+the HTML manual and publishes it (@pxref{Building the Manual}).
+@end table
+
+@node Building the Manual
+@section Building the Manual
+@cindex manual, building
+@cindex documentation, building
+@cindex Texinfo
+
+This manual is written in Texinfo.  Its sources are in @file{doc/}:
+@file{r0man-guix-home.texi} is the main file, with the title page, the
+top-level menu and the indices, and it includes one file per chapter,
+such as @file{home-services.texi} or @file{contributing.texi}.
+@file{doc/Makefile.am} lists all of them, as well as the stylesheet
+@file{manual.css}, which is inlined into every HTML page.
+
+The manual is built along with the modules by @command{make}.  To build
+only the manual, after @command{./configure}
+(@pxref{Building from a Checkout}):
+
+@example
+make -C doc info html
+@end example
+
+@noindent
+The @code{info} target produces @file{doc/r0man-guix-home.info}, which
+you can read with @command{info -f doc/r0man-guix-home.info}.  The
+@code{html} target produces the directory
+@file{doc/r0man-guix-home.html}, with one page per node; open its
+@file{index.html} in a browser.  The @code{pdf} target works as well if
+TeX is installed.
+
+@cindex GitHub Pages
+The @file{pages.yml} workflow runs @command{make html} and publishes the
+result to GitHub Pages at @uref{https://r0man.github.io/guix-home/}.
+Before it publishes, it checks that @command{makeinfo} reports no
+warning at all and that the HTML refers to no external stylesheet or
+script; otherwise the workflow fails and the published manual stays as
+it was.
+
+When you change the manual, follow these rules:
+
+@itemize
+@item
+@emph{No warnings.}  @command{makeinfo} exits successfully when it only
+has warnings to report, so check its output yourself.  The following
+command, run in @file{doc/}, must print nothing:
+
+@example
+makeinfo --error-limit=0 --no-split -o /dev/null r0man-guix-home.texi
+@end example
+
+@item
+@emph{Document what the code does.}  Read the module before you write
+about it, and state defaults as they are in the code.
+
+@item
+@emph{Document every service completely.}  A service type gets a
+@code{@@defvar} entry, a configuration record a @code{@@deftp} entry in
+which every field has its own item, written exactly in this form:
+
+@example
+@@defvar home-frob-service-type
+This is the type of the service that installs frob and writes its
+configuration file.  Its value must be a
+@@code@{home-frob-configuration@} record.
+@@end defvar
+
+@@deftp @{Data Type@} home-frob-configuration
+Available @@code@{home-frob-configuration@} fields are:
+
+@@table @@asis
+@@item @@code@{color-theme@} (default: @@code@{"nord"@})
+The name of the color theme.
+
+@@item @@code@{packages@} (default: @@code@{(list frob)@})
+The list of packages to add to the profile.
+@@end table
+@@end deftp
+@end example
+
+@noindent
+Procedures are documented with @code{@@deffn @{Procedure@}}, and other
+exported variables with @code{@@defvar}.
+
+@item
+@emph{Follow the style of the Guix manual.}  Write complete sentences
+in the present tense, address the reader as ``you'', put two spaces
+after the period that ends a sentence, and fill lines to about 72
+columns.  Start a node with @code{@@cindex} entries, give every node
+that has sub-nodes an explicit menu, and refer to the Guix manual with
+cross-references to real node names.
+
+@item
+@emph{Add new files to the build.}  A new chapter file must be included
+from @file{r0man-guix-home.texi}, appear in its menu, and be listed in
+@code{r0man_guix_home_TEXINFOS} in @file{doc/Makefile.am}.
+@end itemize
+
+@cindex manual, completeness test
+The requirement that services be documented completely is enforced by
+the test suite.  The @file{tests/r0man/guix/manual.scm} test loads the
+modules of the channel and reads the Texinfo sources in @file{doc/}.
+For the modules in @file{home/services/}, @file{home/} and
+@file{system/services/}, it fails when:
+
+@itemize
+@item
+an exported service type has no @code{@@defvar} entry;
+
+@item
+an exported record type defined with @code{define-record-type*} has no
+@code{@@deftp @{Data Type@}} entry, or one of its fields has no
+@code{@@item @@code@{@var{field}@}} line inside that entry.
+@end itemize
+
+@noindent
+In the other direction, it fails when the manual has gone stale:
+
+@itemize
+@item
+a @code{@@defvar} or @code{@@deffn} entry names a variable that no
+module of the channel exports any more;
+
+@item
+a @code{@@deftp @{Data Type@}} entry names a record type that no longer
+exists, or an @code{@@item @@code@{@var{field}@}} line inside it names
+something that is not a field of the record;
+
+@item
+a node is not listed in any menu.
+@end itemize
+
+The test runs as part of @command{make check}, so a service cannot be
+added, and a field cannot be added, renamed or removed, without updating
+the manual.  A consequence of the last rule about fields is that, inside
+a @code{@@deftp} entry, a line that starts with @code{@@item @@code@{}
+is reserved for the fields of the record; write the items of a nested
+table differently, for instance with @code{@@table @@code}.  When the
+test fails, @file{tests/r0man/guix/manual.log} lists the missing or
+stale names.

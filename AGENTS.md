@@ -8,7 +8,8 @@ with code in this repository.
 This repository contains GNU Guix Home configuration for managing user
 environments across multiple systems. It uses Guix's declarative
 configuration approach to manage packages, services, and dotfiles across
-different machines (M1 MacBook and servers).
+different machines (M1 MacBook and servers).  It also contains the
+Guix System configuration of the MacBook.
 
 ## Architecture
 
@@ -16,30 +17,39 @@ different machines (M1 MacBook and servers).
 
 The codebase follows Guix's module structure under `modules/r0man/guix/`:
 
-- **`home/`** - Home environment modules (services and configurations)
-  - Each file exports service lists (e.g., `home-bash-services`,
-    `home-emacs-services`)
-  - Files include both service definitions and package lists
-  - `packages.scm` defines architecture-specific packages
-    (`packages-aarch64`, `packages-base`, `packages-desktop`)
+- **`home/services/`** - Home service types, one module per program
+  (`btop.scm`, `emacs.scm`, `git.scm`, `niri.scm`, ...)
+  - Each module exports `home-<name>-service-type` and its
+    `home-<name>-configuration` record
+
+- **`home/`** - Presets for service types that Guix provides
+  (`bash.scm`, `channels.scm`, `desktop.scm`, `gpg.scm`, `msmtp.scm`,
+  `pm.scm`, `sound.scm`, `ssh.scm`, `tmux.scm`, `xdg.scm`)
+  - `packages.scm` defines the package lists `packages-base`,
+    `packages-desktop` and `packages-aarch64`
   - `files/` subdirectory contains dotfiles and configuration files
 
-- **`home/environments/`** - System-specific configurations
-  - `m1.scm` - M1 MacBook configuration (aarch64)
-  - `server.scm` - Server configuration
-  - Each system file imports relevant service modules and composes them
+- **`home/environments/`** - Complete `home-environment` declarations
+  - `m1.scm` - M1 MacBook (aarch64, desktop)
+  - `server.scm` - Headless servers
+  - `container.scm` - Minimal environment for `guix home container`
 
-- **`system/`** - System-level configurations (not home environment)
+- **`system/`** - `operating-system` declarations (`base.scm`,
+  `desktop.scm`, `m1.scm`, `m1-test.scm`, `m1-runner-vm.scm`)
 
-- **`deploy/`** - Deployment configurations
+- **`system/services/`** - System service presets and service types
+
+- **`deploy/`** - Machine lists for `guix deploy`
+
+- **`secrets.scm`, `secrets/`** - SOPS-encrypted secrets
 
 ### Service Pattern
 
-Modules in `home/` follow one of two patterns:
+Home modules follow one of three patterns:
 
-**1. Service Type Pattern** (most modules):
+**1. Service Type Pattern** (the modules in `home/services/`):
 ```scheme
-(define-module (r0man guix home <name>)
+(define-module (r0man guix home services <name>)
   #:use-module (gnu home services ...)
   #:use-module (guix records)
   #:export (home-<name>-configuration
@@ -58,26 +68,25 @@ Modules in `home/` follow one of two patterns:
    (description "...")))
 ```
 
-System configs instantiate with: `(service home-<name>-service-type)`
+Home environments instantiate with: `(service home-<name>-service-type)`
 
-**2. Wrapper Function Pattern** (for custom configurations):
+**2. Preset Pattern** (most modules in `home/`): a configuration value
+for a service type that Guix provides.
 ```scheme
 (define-module (r0man guix home <name>)
-  #:use-module (gnu home services ...)
-  #:use-module (guix records)
-  #:export (home-<name>-custom-configuration
-            make-home-<name>-services))
+  #:export (home-<name>-default-configuration))
 
-(define-record-type* <home-<name>-custom-configuration> ...)
-
-(define* (make-home-<name>-services #:optional (config ...))
-  "Create list of services from configuration."
-  (list (service ...)))
+(define home-<name>-default-configuration
+  (home-<name>-configuration ...))
 ```
 
-System configs instantiate with: `(make-home-<name>-services)`
+Home environments instantiate with:
+`(service home-<name>-service-type home-<name>-default-configuration)`
 
-**3. Service List Pattern** (for multi-service modules):
+**3. Service List Pattern** (for multi-service modules): a list of
+services such as `home-tmux-services` in `home/tmux.scm`, or a
+procedure returning one such as `make-home-dbus-services` in
+`home/desktop.scm`.
 ```scheme
 (define-module (r0man guix home <name>)
   #:export (home-<name>-services))
@@ -86,22 +95,28 @@ System configs instantiate with: `(make-home-<name>-services)`
   (list (service ...) (service ...)))
 ```
 
-System configs use directly: `home-<name>-services`
-
-System configurations in `home/environments/` compose services using `append`:
+Home environments in `home/environments/` compose services with
+`append`:
 - Use `(service home-<name>-service-type)` for service types
-- Use `(make-home-<name>-services)` or `(make-home-<name>-services config)`
-  for wrappers
-- Use `home-<name>-services` directly for service lists
+- Use `(service <upstream-service-type> <preset>)` for presets
+- Use `home-<name>-services` or `(make-home-<name>-services)` directly
+  for service lists
 
 ### Channel Dependencies
 
-This repository depends on four Guix channels (defined in
-`modules/r0man/guix/channels.scm`):
-- `guix` - Official GNU Guix channel
+`modules/r0man/guix/channels.scm` defines the six channels the
+configuration is built from (the `channels` list):
+- `guix` - Official GNU Guix channel (pinned to a commit)
 - `nonguix` - Non-free software (e.g., proprietary firmware)
 - `asahi` - Asahi Linux packages for Apple Silicon
-- `r0man` - Personal channel at github.com/r0man/guix-channel
+- `r0man-guix` - Personal package channel at github.com/r0man/guix-channel
+- `sops-guix` - Services that decrypt SOPS secrets
+- `r0man-home` - This repository
+
+`.guix-channel` declares the four dependencies of this channel:
+`asahi`, `nonguix`, `r0man-channel` and `sops-guix`.  `guix.scm` pins
+the same four as packages for the development shell; bump a pin there
+when `make` fails with "unbound variable" or "no code for module".
 
 ## Commands
 
@@ -117,6 +132,12 @@ Apply home environment configuration:
 guix home -L modules reconfigure modules/r0man/guix/home/environments/m1.scm
 ```
 
+Compile all modules, build the manual and run the unit tests:
+```bash
+guix shell -D -f guix.scm
+./bootstrap && ./configure && make -j$(nproc) && make check
+```
+
 ### Channel Management
 
 Configure channels (one-time setup):
@@ -126,9 +147,10 @@ rm -f ~/.config/guix/channels.scm
 ln -s "$(pwd)/modules/r0man/guix/channels.scm" ~/.config/guix/channels.scm
 ```
 
-Update channels and packages:
+Update channels and packages (the channel file is a Guile module, hence
+the option):
 ```bash
-guix pull
+guix pull --unsafe-channel-evaluation
 ```
 
 ### Development
@@ -140,23 +162,25 @@ guix search <package-name>
 
 Check module imports and syntax:
 ```bash
-guix repl
+guix repl -L modules
 ,use (r0man guix home packages)
 ```
 
 ## Key Implementation Details
 
-### Architecture-Specific Packages
+### Package Lists
 
-The `packages.scm` module uses `target-aarch64?` and `target-x86-64?`
-predicates to conditionally include packages:
-- aarch64 (M1): Uses `emacs-pgtk` (pure GTK Emacs)
+`home/packages.scm` exports three plain lists: `packages-base` (every
+environment), `packages-desktop` (graphical environments) and
+`packages-aarch64` (currently empty).  Each home environment appends
+the lists it wants; there is no `packages-x86-64` list and no
+architecture predicate in that module.
 
 ### Service Composition
 
-System configurations use `append` to compose service lists from multiple
+Home environments use `append` to compose service lists from multiple
 modules. The pattern allows modular service definitions while keeping
-system-specific configurations simple.
+the environment files simple.
 
 ### File Management
 
@@ -168,24 +192,57 @@ during `guix home reconfigure`.
 
 Emacs is managed through Guix packages (not package.el). The
 configuration includes:
-- ~200+ Emacs packages declared in `home/emacs.scm`
-- Emacs Lisp early init file `files/emacs/early-init.el`
-- Literate config in `files/emacs/README.org` which becomes `init.el` when untangled
+- ~180 Emacs packages declared in `home/services/emacs.scm`
+  (`emacs-pgtk` is the Emacs package)
+- Literate configuration in `home/files/emacs/init.el.org` and
+  `home/files/emacs/early-init.el.org`, tangled at build time by
+  `tangle-org-file` into `init.el` and `early-init.el`
+
+## Manual
+
+The reference manual is written in Texinfo, in the style of the GNU
+Guix Reference Manual.  Its sources are in `doc/`:
+`r0man-guix-home.texi` is the main file and includes one file per
+chapter.  It is published at https://r0man.github.io/guix-home/ by
+`.github/workflows/pages.yml`.
+
+Build it (after `./bootstrap && ./configure`):
+```bash
+make -C doc info html
+```
+
+Rules:
+- Every exported service type needs a `@defvar NAME` entry, and every
+  exported configuration record a `@deftp {Data Type} NAME` entry with
+  one `@item @code{FIELD}` line per field.  `make check` fails otherwise
+  (`tests/r0man/guix/manual.scm`), and also when the manual documents a
+  variable, record or field that no longer exists, or has a `@node`
+  that is in no `@menu`.
+- `makeinfo` must print no warnings.
+- Follow the Guix manual's style: complete sentences, second person,
+  two spaces after a period, `@cindex` entries at the start of a node,
+  cross-references with `@xref`/`@pxref`.  See the "Building the
+  Manual" section of the manual (`doc/contributing.texi`).
 
 ## Workflow Notes
 
 When adding new services:
-1. Create module in `modules/r0man/guix/home/<name>.scm`
-2. Export `home-<name>-services` list
-3. Import and append to system configuration in `home/environments/*.scm`
-4. Run dry-run to validate
-5. Apply with `guix home reconfigure`
+1. Create module in `modules/r0man/guix/home/services/<name>.scm`
+2. Export `home-<name>-service-type` and `home-<name>-configuration`
+3. Add the module to `SOURCES` in `Makefile.am` (and files it refers to
+   with `local-file` to `NOCOMP_SOURCES`)
+4. Add `(service home-<name>-service-type)` to the environments in
+   `home/environments/*.scm`
+5. Document it in `doc/home-services.texi` or
+   `doc/home-services-desktop.texi`
+6. Run dry-run and `make check` to validate
+7. Apply with `guix home reconfigure`
 
 When adding packages:
 - Base packages (all systems): Add to `packages-base` in `packages.scm`
 - Desktop packages: Add to `packages-desktop`
-- Architecture-specific: Add to `packages-aarch64` or `packages-x86-64`
-- Service-specific: Add within the service module's package list
+- aarch64-only packages: Add to `packages-aarch64`
+- Service-specific: Add to the default of the service's `packages` field
 
 ## Beads Issue Tracker
 
