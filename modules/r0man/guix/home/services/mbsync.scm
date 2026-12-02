@@ -17,13 +17,20 @@
 ;;;
 ;;; Code:
 
-(define default-mbsync-config
-  (mixed-text-file
+(define default-mbsync-pass-cmd
+  (list (file-append password-store "/bin/pass") " Gmail/Burningswell"))
+
+(define (make-mbsync-config pass-cmd)
+  "Return the mbsyncrc file that reads the account password from the
+output of PASS-CMD, a list of strings and file-like objects that are
+concatenated to form the command."
+  (apply
+   mixed-text-file
    "mbsyncrc"
    "IMAPAccount burningswell\n"
    "Host imap.gmail.com\n"
    "User roman.scherer@burningswell.com\n"
-   "PassCmd \"" (file-append password-store "/bin/pass") " Gmail/Burningswell\"\n"
+   `("PassCmd \"" ,@pass-cmd "\"\n"
    "TLSType IMAPS\n"
    "TLSVersions +1.3\n"
    "CertificateFile /etc/ssl/certs/ca-certificates.crt\n"
@@ -48,21 +55,27 @@
    "CopyArrivalDate yes\n"
    "Sync All\n"
    "Create Both\n"
-   "SyncState *\n"))
+   "SyncState *\n")))
 
 (define-record-type* <home-mbsync-configuration>
   home-mbsync-configuration make-home-mbsync-configuration
   home-mbsync-configuration?
   (config-file home-mbsync-config-file
-               (default default-mbsync-config)
-               (description "Path to .mbsyncrc configuration file."))
+               (default #f)
+               (description "Path to .mbsyncrc configuration file.  When
+false, the file is generated and uses the pass-cmd field."))
+  (pass-cmd home-mbsync-pass-cmd
+            (default default-mbsync-pass-cmd)
+            (description "Command that prints the account password, as a
+list of strings and file-like objects.  Defaults to pass."))
   (enable-cron? home-mbsync-enable-cron?
                 (default #t)
                 (description "Whether to enable periodic sync via mcron.")))
 
 (define (home-mbsync-files config)
   "Return alist of mbsync configuration files to deploy."
-  `((".mbsyncrc" ,(home-mbsync-config-file config))))
+  `((".mbsyncrc" ,(or (home-mbsync-config-file config)
+                      (make-mbsync-config (home-mbsync-pass-cmd config))))))
 
 (define (home-mbsync-mcron-jobs config)
   "Return list of mcron jobs for mbsync."

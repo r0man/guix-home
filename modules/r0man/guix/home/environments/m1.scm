@@ -74,9 +74,12 @@
         (service home-hyprland-service-type)
         (service home-i3status-service-type)
         (service home-librewolf-service-type)
-        (service home-mbsync-service-type)
+        (service home-mbsync-service-type
+                 (home-mbsync-configuration
+                  (pass-cmd (list home-sops-gmail-password-command))))
         (service home-msmtp-service-type
-                 home-msmtp-default-configuration)
+                 (home-msmtp-gmail-configuration
+                  #:password-eval #~#$home-sops-gmail-password-command))
         (service home-niri-service-type
                  (home-niri-configuration
                   (config-file (local-file "../files/niri/config-m1.kdl"))
