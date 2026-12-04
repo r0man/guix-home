@@ -1,5 +1,6 @@
 (define-module (r0man guix home packages)
   #:use-module (gnu packages admin)
+  #:use-module (gnu packages android)
   #:use-module (gnu packages aspell)
   #:use-module (gnu packages autotools)
   #:use-module (gnu packages base)
@@ -156,7 +157,8 @@
         zip))
 
 (define packages-desktop
-  (list flatpak
+  (list adb
+        flatpak
         font-adobe-source-code-pro
         font-awesome
         font-dejavu

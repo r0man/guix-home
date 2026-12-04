@@ -201,6 +201,7 @@ SOURCES = \
   modules/r0man/guix/system/services/screen-locker.scm \
   modules/r0man/guix/system/services/slim.scm \
   modules/r0man/guix/system/services/substitutes.scm \
+  modules/r0man/guix/system/services/udev-android.scm \
   modules/r0man/guix/system/services/udev-fido2.scm \
   modules/r0man/guix/system/services/xorg.scm \
   modules/r0man/guix/tests.scm \

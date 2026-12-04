@@ -259,7 +259,7 @@
   (cons* (user-account
           (inherit %roman)
           (supplementary-groups
-           (append '("cgroup" "plugdev")
+           (append '("adbusers" "cgroup" "plugdev")
                    (user-account-supplementary-groups %roman))))
          %base-user-accounts))
 

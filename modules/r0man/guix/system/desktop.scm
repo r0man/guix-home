@@ -35,6 +35,7 @@
   #:use-module (r0man guix system services pcscd)
   #:use-module (r0man guix system services slim)
   #:use-module (r0man guix system services substitutes)
+  #:use-module (r0man guix system services udev-android)
   #:use-module (r0man guix system services udev-fido2)
   #:re-export (%roman)
   #:use-module (srfi srfi-1))
@@ -62,6 +63,7 @@
                                     %openssh-service
                                     %pcscd-service
                                     %slim-service
+                                    %udev-android-service
                                     %udev-fido2-service
                                     %desktop-services)
               (delete gdm-service-type)
