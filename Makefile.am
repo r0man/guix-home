@@ -270,8 +270,12 @@ check-system:
 	fi
 .PHONY: check-system
 
+# Remove all compiled Guile objects under modules/, including orphans
+# whose .scm was deleted or never listed in SOURCES.  Stale objects
+# compiled against an older Guix can cause bogus "unbound variable"
+# errors when running `guix system -L modules ...`.
 clean-go:
-	-$(RM) $(GOBJECTS)
+	-find $(top_srcdir)/modules -name '*.go' -type f -delete
 .PHONY: clean-go
 
 CLEANFILES =					\
