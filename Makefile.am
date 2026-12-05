@@ -135,10 +135,12 @@ SOURCES = \
   modules/r0man/guix/build/marionette.scm \
   modules/r0man/guix/channels.scm \
   modules/r0man/guix/deploy/m1.scm \
+  modules/r0man/guix/gascity.scm \
   modules/r0man/guix/home/bash.scm \
   modules/r0man/guix/home/channels.scm \
   modules/r0man/guix/home/desktop.scm \
   modules/r0man/guix/home/environments/container.scm \
+  modules/r0man/guix/home/environments/gascity.scm \
   modules/r0man/guix/home/environments/m1.scm \
   modules/r0man/guix/home/environments/server.scm \
   modules/r0man/guix/home/gpg.scm \
@@ -190,6 +192,7 @@ SOURCES = \
   modules/r0man/guix/system/services/cups.scm \
   modules/r0man/guix/system/services/docker.scm \
   modules/r0man/guix/system/services/elogind.scm \
+  modules/r0man/guix/system/services/gascity.scm \
   modules/r0man/guix/system/services/guix-publish.scm \
   modules/r0man/guix/system/services/keyboard.scm \
   modules/r0man/guix/system/services/libvirt.scm \

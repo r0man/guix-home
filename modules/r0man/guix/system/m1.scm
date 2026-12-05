@@ -38,11 +38,13 @@
   #:use-module (guix packages)
   #:use-module (guix packages)
   #:use-module (r0man guix channels)
+  #:use-module (r0man guix home environments gascity)
   #:use-module (r0man guix home environments m1)
   #:use-module (r0man guix services github-actions)
   #:use-module (r0man guix packages display-managers)
   #:use-module (r0man guix secrets)
   #:use-module (r0man guix system desktop)
+  #:use-module (r0man guix system services gascity)
   #:use-module (r0man guix system services keyboard)
   #:use-module (r0man guix system services qemu)
   #:use-module (r0man guix system services xorg)
@@ -64,7 +66,9 @@
         sops-guix-channel))
 
 (define %home-service
-  (service guix-home-service-type `(("roman" ,m1-home-environment))))
+  (service guix-home-service-type
+           `(("gascity" ,gascity-home-environment)
+             ("roman" ,m1-home-environment))))
 
 (define %packages
   (cons* alsa-utils
@@ -217,7 +221,9 @@
                           %udev-mtd-by-name-service
                           %udev-sdhci-autosuspend-service
                           %tuned-service
-                          (operating-system-user-services desktop-operating-system))
+                          (append %gascity-account-services
+                                  (operating-system-user-services
+                                   desktop-operating-system)))
     (delete sound:alsa-service-type)
     (delete sound:pulseaudio-service-type)
     (delete slim-service-type)
@@ -259,9 +265,14 @@
   (cons* (user-account
           (inherit %roman)
           (supplementary-groups
-           (append '("adbusers" "cgroup" "plugdev")
+           (append '("adbusers" "cgroup" "gascity" "plugdev")
                    (user-account-supplementary-groups %roman))))
+         %gascity-user
          %base-user-accounts))
+
+(define %groups
+  (cons %gascity-group
+        (operating-system-groups desktop-operating-system)))
 
 (define-public m1-operating-system
   (operating-system
@@ -272,6 +283,7 @@
     (firmware (cons* wireless-regdb %base-firmware))
     (initrd-modules asahi-initrd-modules)
     (users %users)
+    (groups %groups)
     (mapped-devices %mapped-devices)
     (file-systems %file-systems)
     (packages %packages)
