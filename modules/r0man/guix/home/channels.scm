@@ -13,6 +13,8 @@
 ;;; - nonguix: Non-free software
 ;;; - asahi: Asahi Linux packages for Apple Silicon
 ;;; - r0man: Personal channel
+;;; - r0man-guix-home: This repository
+;;; - sops-guix: SOPS secrets for Guix
 ;;;
 ;;; Usage in system configs:
 ;;;   (service home-channels-service-type home-channels-default-list)
@@ -23,4 +25,6 @@
   (list asahi-channel
         guix-channel
         nonguix-channel
-        r0man-guix-channel))
+        r0man-guix-channel
+        r0man-guix-home
+        sops-guix-channel))
