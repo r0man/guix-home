@@ -8,8 +8,8 @@
  ("Asahi Guix - Roman Home (Dired)"
   (filename . "/ssh:roman@www.asahi-guix.org:~/"))
  ("Burning Swell - Gascity Dashboard"
-  (filename . "/ssh:gascity@burningswell.com:/home/gascity/burningswell/")
-  (location . "/ssh:gascity@burningswell.com:/home/gascity/burningswell/")
+  (filename . "/ssh:gascity@shaper.burningswell.com#2203:/home/gascity/burningswell/")
+  (location . "/ssh:gascity@shaper.burningswell.com#2203:/home/gascity/burningswell/")
   (gascity-view . dashboard)
   (gascity-city-root . t)
   (gascity-args)
