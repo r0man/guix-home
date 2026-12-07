@@ -81,4 +81,9 @@
    "[tag]\n"
    "\tgpgsign = true\n"
    "[gpg]\n"
-   "\tprogram = " (file-append gnupg "/bin/gpg") "\n"))
+   "\tprogram = " (file-append gnupg "/bin/gpg") "\n"
+   ;; gc's bd lifecycle script sets this with `git config --global' when
+   ;; it is unset, which fails on this read-only file.  The supervisor's
+   ;; wrapper declares it too; this covers login shells.
+   "[beads]\n"
+   "\trole = maintainer\n"))
