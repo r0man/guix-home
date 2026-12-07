@@ -25,8 +25,10 @@
               (default "roman@burningswell.com")
               (description "Git user email."))
   (signing-key home-git-signing-key
-               (default "D226A339D8DF44815DDE0CA03DDA52527D2AC199")
-               (description "GPG signing key ID."))
+               (default "D226A339D8DF44815DDE0CA03DDA52527D2AC199!")
+               (description "GPG signing key ID.  The trailing \"!\" makes GnuPG sign with
+this exact key instead of its newest signing subkey, which the Guix
+channels do not authorize."))
   (gpg-sign? home-git-gpg-sign?
              (default #t)
              (description "Enable GPG signing of commits."))
