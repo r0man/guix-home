@@ -41,6 +41,7 @@
   #:use-module (r0man guix home environments m1)
   #:use-module (r0man guix services github-actions)
   #:use-module (r0man guix packages display-managers)
+  #:use-module (r0man guix packages wm)
   #:use-module (r0man guix secrets)
   #:use-module (r0man guix system desktop)
   #:use-module (r0man guix system services keyboard)
@@ -68,6 +69,7 @@
 
 (define %packages
   (cons* alsa-utils
+         gliver
          niri
          sway
          asahi-scripts

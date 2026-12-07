@@ -24,6 +24,7 @@
   #:use-module (r0man guix home services fzf)
   #:use-module (r0man guix home services ghostty)
   #:use-module (r0man guix home services git)
+  #:use-module (r0man guix home services gliver)
   #:use-module (r0man guix home gpg)
   #:use-module (r0man guix home services guile)
   #:use-module (r0man guix home services hyprland)
@@ -68,6 +69,7 @@
         (service home-fzf-service-type)
         (service home-ghostty-service-type)
         (service home-git-service-type)
+        (service home-gliver-service-type)
         (service home-gpg-agent-service-type
                  home-gpg-gtk-configuration)
         (service home-guile-service-type)
