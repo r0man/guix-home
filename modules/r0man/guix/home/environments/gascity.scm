@@ -30,10 +30,7 @@
                 (service home-pi-service-type)
                 (simple-service 'gascity-environment-variables
                                 home-environment-variables-service-type
-                                `(("GIT_CONFIG_GLOBAL" . ,%gascity-git-config)
-                                  ;; The supervisor's runtime directory, so
-                                  ;; gc in a login shell reaches its socket.
-                                  ("XDG_RUNTIME_DIR" . "$HOME/.gc")))
+                                `(("GIT_CONFIG_GLOBAL" . ,%gascity-git-config)))
                 (simple-service 'gascity-packages
                                 home-profile-service-type
                                 (append (list gascity git gnupg)
