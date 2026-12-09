@@ -144,12 +144,6 @@ This prevents StumpWM from graching when using gaps.
 #+begin_src emacs-lisp
   (setq frame-resize-pixelwise t)
 #+end_src
-** Transparency
-#+begin_src emacs-lisp
-  (set-frame-parameter (selected-frame) 'alpha-background 85)
-  (add-to-list 'default-frame-alist '(alpha-background . 85))
-#+end_src
-
 ** Use package
 
 Bootstrap [[https://github.com/jwiegley/use-package][use-package]].
