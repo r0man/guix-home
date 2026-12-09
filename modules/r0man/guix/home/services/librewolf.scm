@@ -10,7 +10,12 @@
 ;;; Commentary:
 ;;;
 ;;; Home service for LibreWolf web browser configuration.
-;;; Manages ~/.librewolf/ configuration files and installs LibreWolf.
+;;; Manages the librewolf.overrides.cfg file and installs LibreWolf.
+;;;
+;;; LibreWolf reads the overrides from its profile root, the XDG one
+;;; ~/.config/librewolf/librewolf/.  It only falls back to the legacy
+;;; ~/.librewolf/ while that directory exists, so nothing must be
+;;; deployed there.
 ;;;
 ;;; Code:
 
@@ -27,7 +32,7 @@
 
 (define (home-librewolf-files config)
   "Return alist of LibreWolf configuration files to deploy."
-  `((".librewolf/librewolf.overrides.cfg"
+  `((".config/librewolf/librewolf/librewolf.overrides.cfg"
      ,(home-librewolf-overrides-file config))))
 
 (define (home-librewolf-profile-packages config)
