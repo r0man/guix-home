@@ -5,7 +5,9 @@
 ;;; This file is loaded by Gliver at startup. It is a Guile Scheme
 ;;; program with access to all Gliver APIs.
 
-(use-modules (gliver core)
+(use-modules (srfi srfi-1)
+             (gliver core)
+             (gliver river wm-window-manager)
              (gliver contrib commands)
 			 (gliver contrib layout manual)
 			 (gliver contrib keybindings gliver)
@@ -26,10 +28,42 @@
 ;; components like toast, statusbar, and palette
 (set! *theme-font* "Iosevka Nerd Font Bold")
 
-;; path of your wallpaper 
-;(set! *wallpaper* "~/.wallpapers/fixed/flat-16.png")
-;(set! *wallpaper-mode* 'fill)
-;(wallpaper-enable!)
+;; theme: slate blues sampled from the "stop customizing, start
+;; working" wallpaper (#34495E at the edges, #577693 in the centre),
+;; replacing Gliver's default Catppuccin Macchiato palette.  The
+;; derived colours (status bar, borders, tabs) inherit from these.
+(set! *theme-crust*    "#1C2833")
+(set! *theme-mantle*   "#243342")
+(set! *theme-base*     "#2C3E50")
+(set! *theme-surface0* "#34495E")
+(set! *theme-surface1* "#415B76")
+(set! *theme-surface2* "#4E6B8A")
+(set! *theme-overlay0* "#5D7A96")
+(set! *theme-overlay1* "#7590AA")
+(set! *theme-overlay2* "#8DA6BE")
+(set! *theme-subtext0* "#A9BCCE")
+(set! *theme-subtext1* "#C3D1DE")
+(set! *theme-text*     "#ECF0F1")
+;; accents: a light steel blue for focus, muted warm tones for state
+(set! *theme-blue*     "#8FB8DE")
+(set! *theme-lavender* "#B4CDE6")
+(set! *theme-sky*      "#9CC9E0")
+(set! *theme-sapphire* "#7FAFD4")
+(set! *theme-mauve*    "#8FB8DE")
+(set! *theme-teal*     "#7BB5B0")
+(set! *theme-green*    "#93BF9E")
+(set! *theme-yellow*   "#E5C07B")
+(set! *theme-peach*    "#E0A370")
+(set! *theme-red*      "#E06C75")
+(set! *theme-maroon*   "#D9828A")
+(set! *theme-pink*     "#D8A6C0")
+(set! *theme-fg-alt*   "#8FB8DE")
+
+;; wallpaper, a PNG (the only format wallpaper-basic reads) that
+;; the home-gliver service converts from the JPEG StumpWM and Sway use
+(set! *wallpaper* "~/.local/share/wallpapers/stop-customizing-start-working.png")
+(set! *wallpaper-mode* 'fill)
+(wallpaper-enable!)
 
 ;; workspace grid to enable up and down navigation
 ;; by default its value is 1 which disables up and down movement
@@ -44,9 +78,63 @@
 ;; list of keyboard layouts, only english by default
 ;(set! *keyboard-layouts* '("us" "ara"))
 
+;; caps lock is an additional control key, as in niri
+(set! *keyboard-options* '("caps:ctrl_modifier" "terminate:ctrl_alt_bksp"))
+
 ;; install gliver default keybindings (you can try out sway, stumpwm, etc)
 (keybindings-clear!)
 (keybindings-gliver-install-default!)
+
+;; workspaces, the same as the StumpWM groups; Gliver keeps them per
+;; output, so every output gets the full set
+(define my-workspace-names
+  '("Emacs" "Web" "3" "4" "5" "6" "Slack" "Logs" "Top"))
+
+(define (my-workspaces-setup output)
+  "Rename OUTPUT's initial workspace to the first of MY-WORKSPACE-NAMES
+and add the missing others behind it, without changing focus."
+  (let ((first (car (output-workspaces output))))
+    (workspace-name-set! first (car my-workspace-names)))
+  (for-each
+   (lambda (name)
+     (unless (find (lambda (ws) (string=? (workspace-name ws) name))
+                   (output-workspaces output))
+       (workspace-add! (make-workspace #:name name #:output output)
+                       #:focus #f)))
+   (cdr my-workspace-names)))
+
+;; outputs exist before this file is loaded, so set up those now and
+;; any that are plugged in later from the hook
+(for-each my-workspaces-setup (manager-outputs *manager*))
+(gliver-hook-add! *output-created-hook* my-workspaces-setup)
+
+;; switch to workspace N with s-N, like StumpWM's gselect
+(for-each
+ (lambda (i)
+   (define-key *top-map* (format #f "s-~a" i)
+     (lambda () (workspace-focus-by-index i))))
+ (iota 9 1))
+
+;; server side decorations: Gliver 0.0.5 never asks clients for them,
+;; so apps draw their own title bar under Gliver's tab indicator.  River
+;; only accepts use_ssd inside a manage sequence, so queue windows when
+;; they announce their decoration hint (or already exist) and send it
+;; at the next manage_start.  Hint 0 means the client only does CSD.
+(define my-ssd-pending (manager-windows *manager*))
+
+(define (my-ssd-on-decoration-hint window hint)
+  (unless (eqv? hint 0)
+    (set! my-ssd-pending (cons window my-ssd-pending))))
+
+(define (my-ssd-on-manage-start)
+  (for-each (lambda (window)
+              (unless (window-destroyed? window)
+                (wm-window-decoration-server (window-wl-proxy window))))
+            my-ssd-pending)
+  (set! my-ssd-pending '()))
+
+(gliver-hook-add! *window-decoration-hint-changed-hook* my-ssd-on-decoration-hint)
+(gliver-hook-add! *manager-manage-start-hook* my-ssd-on-manage-start)
 
 ;; enable container-border to add border to active container/window
 ;; highly recommended, considered a default in gliver
@@ -55,6 +143,9 @@
 ;; enable container tabs to show stacking windows in the container
 ;; highly recommended, considered a default in gliver
 (container-tab-indicator-enable!)
+;; the status bar already shows the focused window's title, so only
+;; show tabs when a container actually stacks several windows
+(set! *container-tab-indicator-show-single-window?* #f)
 
 ;; install gleui ui components, also highly recommended
 ;; needed in order to be able to launch applications and view palette
@@ -63,13 +154,41 @@
 ;; enable which-key module for keybindings discovery
 (which-key-enable!)
 
-;; statusbar, optional and can be replaced by other tools like waybar
+;; statusbar, laid out like the StumpWM mode line: workspaces and
+;; window title on the left; system info, UTC (dimmed) and Berlin time
+;; and the date on the right
+(define (my-zone-file zone)
+  "Return the tzdata file for ZONE.  Guile's localtime takes a bare
+name like \"Europe/Berlin\" as a POSIX TZ string (zone \"Europe\", no
+offset, i.e. UTC), so hand it the absolute path from TZDIR instead."
+  (let ((dir (getenv "TZDIR")))
+    (if dir (string-append dir "/" zone) zone)))
+
+(define (my-clock-module label zone fg-color)
+  "Return a statusbar module showing the time in ZONE, prefixed by LABEL."
+  (make-module-custom
+   #:id (string->symbol (string-append "clock-" (string-downcase label)))
+   #:name label
+   #:section 'right
+   #:interval 1
+   #:fg-color fg-color
+   #:exec (lambda ()
+            (strftime "%H:%M:%S" (localtime (current-time) (my-zone-file zone))))
+   #:format-template (string-append label " ~a")))
+
 (define main-statusbar
   (make-statusbar
-   #:modules-center
-   (list
-    (make-module-date
-     #:formats '(" %a %b %d   %H:%M:%S")))))
+   #:modules-left (list 'workspaces 'window)
+   #:modules-center '()
+   #:modules-right
+   (list 'cpu
+         'ram
+         'battery
+         (make-module-network)
+         (make-module-volume)
+         (my-clock-module "UTC" "UTC" *theme-fg-dim*)
+         (my-clock-module "BERLIN" "Europe/Berlin" *theme-fg-main*)
+         (make-module-date #:section 'right
+                           #:formats '(" %a, %d %b")))))
 (statusbar-assign-all! main-statusbar)
 (statusbar-enable!)
-

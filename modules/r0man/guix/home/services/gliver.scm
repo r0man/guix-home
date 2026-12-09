@@ -1,6 +1,7 @@
 (define-module (r0man guix home services gliver)
   #:use-module (gnu home services)
   #:use-module (gnu packages fonts)
+  #:use-module (gnu packages imagemagick)
   #:use-module (gnu services)
   #:use-module (guix gexp)
   #:use-module (guix records)
@@ -12,13 +13,27 @@
 ;;;
 ;;; Home service for Gliver, a Guile Scheme window manager running on
 ;;; top of the River Wayland compositor.  Deploys the Gliver init file
-;;; to ~/.config/gliver/init.scm and installs Gliver plus the fonts its
-;;; default theme and statusbar expect.
+;;; to ~/.config/gliver/init.scm and the wallpaper it shows, and
+;;; installs Gliver plus the fonts its default theme and statusbar
+;;; expect.
 ;;;
 ;;; The Wayland session file itself comes from the system profile, see
 ;;; (r0man guix system m1).
 ;;;
 ;;; Code:
+
+;; Gliver's wallpaper-basic only reads PNG, so convert the JPEG the
+;; other window managers use.
+(define %wallpaper
+  (computed-file
+   "stop-customizing-start-working.png"
+   (with-imported-modules '((guix build utils))
+     #~(begin
+         (use-modules (guix build utils))
+         (invoke #$(file-append imagemagick "/bin/convert")
+                 #$(local-file "../files/wallpapers/stop-customizing-start-working.jpg")
+                 #$output)))
+   #:options '(#:local-build? #t)))
 
 (define-record-type* <home-gliver-configuration>
   home-gliver-configuration make-home-gliver-configuration
@@ -27,6 +42,10 @@
              (default (local-file "../files/gliver/init" "gliver-init.scm"))
              (description "Gliver init file, deployed to
 ~/.config/gliver/init.scm."))
+  (wallpaper home-gliver-wallpaper
+             (default %wallpaper)
+             (description "PNG wallpaper, deployed to
+~/.local/share/wallpapers/stop-customizing-start-working.png."))
   (packages home-gliver-packages
             (default (list font-iosevka
                            font-nerd-iosevka
@@ -35,7 +54,9 @@
 
 (define (home-gliver-files config)
   "Return alist of Gliver configuration files to deploy."
-  `((".config/gliver/init.scm" ,(home-gliver-init-file config))))
+  `((".config/gliver/init.scm" ,(home-gliver-init-file config))
+    (".local/share/wallpapers/stop-customizing-start-working.png"
+     ,(home-gliver-wallpaper config))))
 
 (define home-gliver-service-type
   (service-type
