@@ -1,6 +1,7 @@
 (define-module (r0man guix home services gliver)
   #:use-module (gnu home services)
   #:use-module (gnu packages fonts)
+  #:use-module (gnu packages gnome)
   #:use-module (gnu packages imagemagick)
   #:use-module (gnu services)
   #:use-module (guix gexp)
@@ -15,7 +16,8 @@
 ;;; top of the River Wayland compositor.  Deploys the Gliver init file
 ;;; to ~/.config/gliver/init.scm and the wallpaper it shows, and
 ;;; installs Gliver plus the fonts its default theme and statusbar
-;;; expect.
+;;; expect, and the Adwaita cursor theme: without any cursor theme,
+;;; River finds no cursor image and the pointer is invisible.
 ;;;
 ;;; The Wayland session file itself comes from the system profile, see
 ;;; (r0man guix system m1).
@@ -47,7 +49,8 @@
              (description "PNG wallpaper, deployed to
 ~/.local/share/wallpapers/stop-customizing-start-working.png."))
   (packages home-gliver-packages
-            (default (list font-iosevka
+            (default (list adwaita-icon-theme
+                           font-iosevka
                            font-nerd-iosevka
                            gliver))
             (description "List of Gliver-related packages to install.")))
@@ -65,7 +68,12 @@
     (list (service-extension home-files-service-type
                              home-gliver-files)
           (service-extension home-profile-service-type
-                             home-gliver-packages)))
+                             home-gliver-packages)
+          ;; the cursor theme for clients; the init file sets the same
+          ;; one on River's seat
+          (service-extension home-environment-variables-service-type
+                             (const '(("XCURSOR_THEME" . "Adwaita")
+                                      ("XCURSOR_SIZE" . "24"))))))
    (default-value (home-gliver-configuration))
    (description
     "Install and configure the Gliver window manager for River.")))

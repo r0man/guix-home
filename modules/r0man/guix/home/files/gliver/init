@@ -59,6 +59,17 @@
 (set! *theme-pink*     "#D8A6C0")
 (set! *theme-fg-alt*   "#8FB8DE")
 
+;; cursor theme for River's seats.  River ignores XCURSOR_THEME and
+;; starts with wlroots' built-in fallback, which lacks most shapes
+;; clients ask for (text, pointer, ...), so the pointer vanished over
+;; them.  Use the theme the home-gliver service sets in XCURSOR_THEME
+;; for clients.  Seats exist before this file is loaded, later ones
+;; come from the hook.
+(define (my-seat-cursor-theme seat)
+  (seat-wm-pointer-theme seat "Adwaita" 24))
+(for-each my-seat-cursor-theme (manager-seats *manager*))
+(gliver-hook-add! *seat-created-hook* my-seat-cursor-theme)
+
 ;; wallpaper, a PNG (the only format wallpaper-basic reads) that
 ;; the home-gliver service converts from the JPEG StumpWM and Sway use
 (set! *wallpaper* "~/.local/share/wallpapers/stop-customizing-start-working.png")

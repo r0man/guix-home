@@ -7,8 +7,9 @@
 ;;; replaced: the bootloader, mapped devices, swap and file systems
 ;;; become what 'guix system vm' boots, SDDM gets an explicit
 ;;; auto-login session (a fresh VM has no remembered last session),
-;;; and the GitHub Actions runners register under the VM's own host
-;;; name.
+;;; the GitHub Actions runners register under the VM's own host
+;;; name, and wlroots draws the cursor in software: QEMU's GL display
+;;; shows the virtio-gpu hardware cursor plane upside down.
 ;;;
 ;;; 'guix system vm' on aarch64 passes neither a machine type nor a
 ;;; display device to QEMU, so supply them when running the script.
@@ -20,7 +21,14 @@
 ;;;     -machine virt -cpu host -smp 4 -m 8G \
 ;;;     -device virtio-gpu-gl-pci \
 ;;;     -device virtio-keyboard-pci -device virtio-tablet-pci \
-;;;     -display gtk,gl=on
+;;;     -display gtk,gl=on,grab-on-hover=on
+;;;
+;;; The tablet follows the host pointer without grabbing it, and
+;;; grab-on-hover sends keys like s-1 to the guest instead of the host
+;;; window manager while the pointer is over the window.  Avoid
+;;; grabbing with Ctrl+Alt+G: the guest has no relative mouse, so the
+;;; cursor stops moving.  Adding one (virtio-mouse-pci) made it worse:
+;;; the cursor then did not move at all, grabbed or not.
 ;;;
 ;;; To try the runners, as root in the VM: put an age key that is a
 ;;; recipient of modules/r0man/guix/secrets/m1.yaml (see .sops.yaml)
@@ -38,6 +46,7 @@
   #:use-module (gnu services sddm)
   #:use-module (gnu system)
   #:use-module (gnu system file-systems)
+  #:use-module (gnu system pam)
   #:use-module (r0man guix services github-actions)
   #:use-module (r0man guix system m1))
 
@@ -61,7 +70,10 @@
               (type "ext4"))
             %base-file-systems))
     (services
-     (modify-services (operating-system-user-services m1-operating-system)
+     (modify-services
+         (cons (simple-service 'software-cursor session-environment-service-type
+                               '(("WLR_NO_HARDWARE_CURSORS" . "1")))
+               (operating-system-user-services m1-operating-system))
        (sddm-service-type
         config =>
         (sddm-configuration
