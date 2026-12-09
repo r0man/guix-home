@@ -25,8 +25,10 @@
 (set! *terminal* "ghostty")
 
 ;; name of the font to be used, will be inherited by other ui
-;; components like toast, statusbar, and palette
-(set! *theme-font* "Iosevka Nerd Font Bold")
+;; components like toast, statusbar, and palette; the Propo variant
+;; gives icons their natural width, in the plain one they overflow
+;; into the following space
+(set! *theme-font* "Iosevka Nerd Font Propo Bold")
 
 ;; theme: slate blues sampled from the "stop customizing, start
 ;; working" wallpaper (#34495E at the edges, #577693 in the centre),
@@ -234,9 +236,9 @@ offset, i.e. UTC), so hand it the absolute path from TZDIR instead."
     'battery
     ;; network
     (make-module-network)
-    ;; rates stay padded to 8 characters so the bar does not jitter,
-    ;; but drop the extra spaces around the icons
-    (make-module-net-speed #:format-template "\uf019~a \uf093~a")
+    ;; no padding: padded rates put the gap between icon and number
+    (make-module-net-speed #:format-template "\uf019 ~a  \uf093 ~a"
+                           #:max-width #f)
     (my-separator)
     ;; input and output devices
     (make-module-keyboard)
