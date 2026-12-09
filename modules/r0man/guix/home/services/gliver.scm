@@ -15,10 +15,7 @@
 ;;; top of the River Wayland compositor.  Deploys the Gliver init file
 ;;; to ~/.config/gliver/init.scm and the wallpaper it shows, and
 ;;; installs Gliver plus the fonts its default theme and statusbar
-;;; expect.  Also deploys GTK 3 and 4 CSS that hides GTK's default
-;;; client side title bar: GTK ignores the Wayland server side
-;;; decoration protocol, and Gliver's status bar already shows the
-;;; title.  The CSS is GTK-wide, so it applies under every session.
+;;; expect.
 ;;;
 ;;; The Wayland session file itself comes from the system profile, see
 ;;; (r0man guix system m1).
@@ -49,12 +46,6 @@
              (default %wallpaper)
              (description "PNG wallpaper, deployed to
 ~/.local/share/wallpapers/stop-customizing-start-working.png."))
-  (gtk3-css home-gliver-gtk3-css
-            (default (local-file "../files/gtk/gtk-3.css"))
-            (description "GTK 3 CSS, deployed to ~/.config/gtk-3.0/gtk.css."))
-  (gtk4-css home-gliver-gtk4-css
-            (default (local-file "../files/gtk/gtk-4.css"))
-            (description "GTK 4 CSS, deployed to ~/.config/gtk-4.0/gtk.css."))
   (packages home-gliver-packages
             (default (list font-iosevka
                            font-nerd-iosevka
@@ -65,9 +56,7 @@
   "Return alist of Gliver configuration files to deploy."
   `((".config/gliver/init.scm" ,(home-gliver-init-file config))
     (".local/share/wallpapers/stop-customizing-start-working.png"
-     ,(home-gliver-wallpaper config))
-    (".config/gtk-3.0/gtk.css" ,(home-gliver-gtk3-css config))
-    (".config/gtk-4.0/gtk.css" ,(home-gliver-gtk4-css config))))
+     ,(home-gliver-wallpaper config))))
 
 (define home-gliver-service-type
   (service-type
