@@ -178,14 +178,35 @@ offset, i.e. UTC), so hand it the absolute path from TZDIR instead."
 
 (define main-statusbar
   (make-statusbar
-   #:modules-left (list 'workspaces 'window)
+   #:modules-left
+   (list
+    ;; the current workspace is the strongest element on the bar
+    ;; (steel blue pill, dark text), occupied ones are mid slate,
+    ;; empty ones recede
+    (make-module-workspaces #:active-bg *theme-fg-alt*
+                            #:active-fg *theme-crust*
+                            #:occupied-bg *theme-surface1*
+                            #:occupied-fg *theme-text*
+                            #:empty-bg *theme-crust*
+                            #:empty-fg *theme-overlay1*)
+    'window)
    #:modules-center '()
    #:modules-right
-   (list 'cpu
-         'ram
-         'battery
-         (make-module-network)
-         (make-module-volume)
+   (list
+    ;; system
+    'cpu
+    (make-module-cpu-temp)
+    'ram
+    (make-module-disk)
+    ;; power
+    'battery
+    ;; network
+    (make-module-network)
+    (make-module-net-speed)
+    ;; input and output devices
+    (make-module-keyboard)
+    (make-module-volume)
+    ;; clocks
          (my-clock-module "UTC" "UTC" *theme-fg-dim*)
          (my-clock-module "BERLIN" "Europe/Berlin" *theme-fg-main*)
          (make-module-date #:section 'right
