@@ -101,10 +101,10 @@
 (keybindings-clear!)
 (keybindings-gliver-install-default!)
 
-;; workspaces, the same as niri's; Gliver keeps them per output, so
-;; every output gets the full set
+;; workspaces, the same as niri's but with Logs before Top; Gliver
+;; keeps them per output, so every output gets the full set
 (define my-workspace-names
-  '("Emacs" "Web" "3" "4" "5" "6" "7" "Slack" "Top" "Logs"))
+  '("Emacs" "Web" "3" "4" "5" "6" "7" "Slack" "Logs" "Top"))
 
 (define (my-workspaces-setup output)
   "Rename OUTPUT's initial workspace to the first of MY-WORKSPACE-NAMES
@@ -124,8 +124,7 @@ and add the missing others behind it, without changing focus."
 (for-each my-workspaces-setup (manager-outputs *manager*))
 (gliver-hook-add! *output-created-hook* my-workspaces-setup)
 
-;; switch to workspace N with s-N, and to the tenth (Logs) with s-0,
-;; like niri
+;; switch to workspace N with s-N, and to the tenth (Top) with s-0
 (for-each
  (lambda (i)
    (define-key *top-map* (format #f "s-~a" (modulo i 10))
