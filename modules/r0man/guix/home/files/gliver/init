@@ -76,7 +76,8 @@
 (log-info "Loading init.scm configuration")
 
 ;; list of keyboard layouts, only english by default
-;(set! *keyboard-layouts* '("us" "ara"))
+;; US and German layouts, cycle with s-M-space (keyboard-layout-next)
+(set! *keyboard-layouts* '("us" "de"))
 
 ;; caps lock is an additional control key, as in niri
 (set! *keyboard-options* '("caps:ctrl_modifier" "terminate:ctrl_alt_bksp"))
@@ -176,6 +177,19 @@ offset, i.e. UTC), so hand it the absolute path from TZDIR instead."
             (strftime "%H:%M:%S" (localtime (current-time) (my-zone-file zone))))
    #:format-template (string-append label " ~a")))
 
+;; a dim vertical bar between groups of modules
+(define my-separator-count 0)
+(define (my-separator)
+  "Return a new statusbar module drawing a dim group separator."
+  (set! my-separator-count (1+ my-separator-count))
+  (make-module-custom
+   #:id (string->symbol (format #f "separator-~a" my-separator-count))
+   #:name "Separator"
+   #:interval 3600
+   #:fg-color *theme-surface2*
+   #:padding-x 2
+   #:exec (lambda () "\u2502")))
+
 (define main-statusbar
   (make-statusbar
    #:modules-left
@@ -195,17 +209,28 @@ offset, i.e. UTC), so hand it the absolute path from TZDIR instead."
    (list
     ;; system
     'cpu
-    (make-module-cpu-temp)
     'ram
-    (make-module-disk)
+    ;; free space on /; contrib's disk module appends df's Use%, which
+    ;; reads like the free percentage
+    (make-module-custom #:id 'disk
+                        #:name "Disk"
+                        #:interval 30
+                        #:icon "\U0f02ca"
+                        #:exec "df -h --output=avail / | tail -n 1 | tr -d ' '"
+                        #:format-template "~a free")
+    (my-separator)
     ;; power
     'battery
     ;; network
     (make-module-network)
-    (make-module-net-speed)
+    ;; rates stay padded to 8 characters so the bar does not jitter,
+    ;; but drop the extra spaces around the icons
+    (make-module-net-speed #:format-template "\uf019~a \uf093~a")
+    (my-separator)
     ;; input and output devices
     (make-module-keyboard)
     (make-module-volume)
+    (my-separator)
     ;; clocks
          (my-clock-module "UTC" "UTC" *theme-fg-dim*)
          (my-clock-module "BERLIN" "Europe/Berlin" *theme-fg-main*)
