@@ -24,6 +24,7 @@
   #:use-module (gnu services guix)
   #:use-module (gnu services linux)
   #:use-module (gnu services networking)
+  #:use-module (gnu services vpn)
   #:use-module (gnu services sddm)
   #:use-module (gnu services xorg)
   #:use-module (gnu services)
@@ -150,10 +151,53 @@
    (group "root")
    (permissions #o400)))
 
+(define %wireguard-burningswell-private-key
+  (sops-secret
+   (key '("wireguard" "burningswell-private-key"))
+   (file m1-secrets-file)
+   (user "root")
+   (group "root")
+   (permissions #o400)))
+
 (define %sops-secrets
   (service sops-secrets-service-type
            (sops-service-configuration
-            (secrets (list %github-runner-pat)))))
+            (secrets (list %github-runner-pat
+                           %wireguard-burningswell-private-key)))))
+
+(define %wireguard-burningswell
+  (service wireguard-service-type
+           (wireguard-configuration
+            (interface "bs")
+            (addresses '("10.84.0.10/32"))
+            (port #f)
+            (private-key (sops-secret->secret-file
+                          %wireguard-burningswell-private-key))
+            (bootstrap-private-key? #f)
+            (shepherd-requirement '(sops-secrets))
+            (peers
+             (list
+              (wireguard-peer
+               (name "lineup")
+               (endpoint "85.10.193.213:51820")
+               (public-key "dI8SHbO/OP314a0+qtCBK7g9Yp641sNuslIcqZPxOnI=")
+               (allowed-ips '("10.84.0.1/32" "10.83.1.0/24"))
+               (keep-alive 25))
+              (wireguard-peer
+               (name "shaper")
+               (endpoint "85.10.235.92:51820")
+               (public-key "ugs07CgCA1DDn3/LBVbExSCR2q38+EX6m2R169qT/nU=")
+               (allowed-ips '("10.84.0.2/32" "10.83.2.0/24"))
+               (keep-alive 25)))))))
+
+;; Names under internal.burningswell.com, and only those, go to the
+;; servers' name servers on their tunnel addresses.  NetworkManager runs
+;; dnsmasq (dns "dnsmasq" below), which reads /etc/NetworkManager/dnsmasq.d.
+(define %burningswell-internal-dnsmasq-conf
+  (plain-file "burningswell-internal.conf"
+              "server=/internal.burningswell.com/10.84.0.1
+server=/internal.burningswell.com/10.84.0.2
+"))
 
 (define %github-actions-runner
   (service github-actions-runner-service-type
@@ -199,6 +243,7 @@
 (define %services
   (modify-services (cons* (service iwd-service-type)
                           %sops-secrets
+                          %wireguard-burningswell
                           %github-actions-runner-token-mint
                           %github-actions-runner
                           (service alsa-service-type)
@@ -236,6 +281,10 @@
      config =>
      (network-manager-configuration
       (inherit config)
+      (dns "dnsmasq")
+      (dnsmasq-configuration-files
+       `(("burningswell-internal.conf"
+          ,%burningswell-internal-dnsmasq-conf)))
       (extra-configuration-files
        (list `("iwd.conf"
                ,(plain-file "nm-iwd.conf"
