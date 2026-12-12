@@ -5,9 +5,7 @@
 ;;; This file is loaded by Gliver at startup. It is a Guile Scheme
 ;;; program with access to all Gliver APIs.
 
-(use-modules (ice-9 regex)
-             (srfi srfi-1)
-             (srfi srfi-2)
+(use-modules (srfi srfi-1)
              (gliver core)
              (gliver river wm-window-manager)
              (gliver contrib commands)
@@ -97,6 +95,14 @@
 ;; caps lock is an additional control key, as in niri
 (set! *keyboard-options* '("caps:ctrl_modifier" "terminate:ctrl_alt_bksp"))
 
+;; touchpad, as in niri: tap to click, natural scrolling and no
+;; tapping while typing.  The rule also covers touchpads that appear
+;; later; mice keep their default scroll direction.
+(input-configure! (make-regexp "touchpad|trackpad" regexp/icase)
+                  #:tap #t
+                  #:natural-scroll #t
+                  #:dwt #t)
+
 ;; install gliver default keybindings (you can try out sway, stumpwm, etc)
 (keybindings-clear!)
 (keybindings-gliver-install-default!)
@@ -130,50 +136,6 @@ and add the missing others behind it, without changing focus."
    (define-key *top-map* (format #f "s-~a" (modulo i 10))
      (lambda () (workspace-focus-by-index i))))
  (iota 10 1))
-
-;; window rules, like niri's open-on-workspace: send windows to their
-;; workspace by app-id.  Wayland clients set their app-id only after
-;; Gliver created (and focused) the window, so match when it arrives,
-;; and move the window without following it.
-(define my-window-rules
-  '(("^librewolf$" . "Web")
-    ("^Slack$" . "Slack")
-    ("^top\\.btop$" . "Top")
-    ("^logs\\.(system|user)$" . "Logs")))
-
-;; the window that had focus before the newest one took it
-(define my-previous-focus #f)
-
-(define (my-remember-focus window)
-  (set! my-previous-focus window))
-
-(gliver-hook-add! *window-unfocused-hook* my-remember-focus)
-
-(define (my-window-rule-apply window app-id)
-  "Move WINDOW to the workspace of the first rule matching APP-ID, on
-WINDOW's output, and give focus back to the window that had it."
-  (and-let* ((rule (find (lambda (rule) (string-match (car rule) app-id))
-                         my-window-rules))
-             (current (window-workspace window))
-             (target (find (lambda (ws) (string=? (workspace-name ws) (cdr rule)))
-                           (output-workspaces (workspace-output current))))
-             ((not (eq? target current))))
-    (log-info "Window rule: ~a to workspace ~a" app-id (cdr rule))
-    (let ((previous my-previous-focus))
-      (window-move-to-workspace! window target #:focus #f)
-      ;; Gliver focused the new window on creation, but the seat
-      ;; applies that focus, and with it the window's (now new)
-      ;; workspace, only in the next manage sequence.  Queue switching
-      ;; back behind it.
-      (with-manage-sequence
-       (workspace-focus! current)
-       (when (and previous
-                  (not (eq? previous window))
-                  (not (window-destroyed? previous))
-                  (eq? (window-workspace previous) current))
-         (window-focus! previous #:force #t))))))
-
-(gliver-hook-add! *window-app-id-changed-hook* my-window-rule-apply)
 
 ;; server side decorations: Gliver 0.0.5 never asks clients for them,
 ;; so apps draw their own title bar under Gliver's tab indicator.  River
@@ -298,9 +260,9 @@ offset, i.e. UTC), so hand it the absolute path from TZDIR instead."
 (statusbar-assign-all! main-statusbar)
 (statusbar-enable!)
 
-;; startup applications, like niri's spawn-at-startup; the window
-;; rules above put them on their workspaces.  Only on the first load,
-;; not when the init file is evaluated again in the same session.
+;; startup applications, like niri's spawn-at-startup.  Only on the
+;; first load, not when the init file is evaluated again in the same
+;; session.
 (define my-autostarted?
   (and (defined? 'my-autostarted?) my-autostarted?))
 
