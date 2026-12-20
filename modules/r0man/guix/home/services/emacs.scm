@@ -145,6 +145,7 @@
         emacs-parsec
         emacs-pass
         emacs-pgemacs
+        emacs-pilish
         emacs-plz
         emacs-posframe
         emacs-rainbow-mode
