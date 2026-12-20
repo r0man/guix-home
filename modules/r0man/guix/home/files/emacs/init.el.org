@@ -2455,6 +2455,17 @@ The org-mode Pandoc exporter.
   (use-package pass
     :commands (pass pass-copy))
 #+end_src
+** Pilish
+
+Pilish is an Emacs frontend for Pi, an open and extensible coding
+agent. A session uses two windows. The conversation renders as
+Markdown in the top window, and you compose your next prompt in an
+ordinary Emacs buffer in the bottom one.
+
+#+begin_src emacs-lisp
+  (use-package pilish
+    :commands (pilish))
+#+end_src
 ** Pixel Scroll Precision Mode
 
 When enabled, this minor mode allows to scroll the display precisely,
