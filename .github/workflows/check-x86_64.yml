@@ -1,0 +1,24 @@
+# Build and test the channel on GitHub-hosted x86_64 runners.
+#
+# Split per architecture so each architecture has its own status badge;
+# the steps live in the reusable check-arch.yml workflow.
+name: check (x86_64)
+'on':
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+concurrency:
+  group: check-x86_64-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check-arch.yml
+    with:
+      arch: x86_64
+      runner: ubuntu-latest

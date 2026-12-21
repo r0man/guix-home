@@ -243,6 +243,7 @@ ACLOCAL_AMFLAGS = -I m4
 
 EXTRA_DIST =					\
   bootstrap					\
+  scripts/install-guix-ci.sh			\
   pre-inst-env.in				\
   build-aux/test-driver.scm			\
   m4/guile.m4					\

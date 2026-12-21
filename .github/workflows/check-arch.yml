@@ -1,0 +1,81 @@
+# Reusable workflow: build and test the channel in its development
+# environment (./guix.scm) on one architecture.
+#
+# scripts/install-guix-ci.sh installs a released Guix binary for the
+# runner's architecture.  Cross-channel modules are cloned and exposed
+# through R0MAN_EXTRA_LOAD_PATH, which pre-inst-env honours.
+name: check-arch
+'on':
+  workflow_call:
+    inputs:
+      arch:
+        description: Architecture label for the job and cache
+        required: true
+        type: string
+      runner:
+        description: GitHub-hosted runner label
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ inputs.arch }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    env:
+      R0MAN_EXTRA_LOAD_PATH: /tmp/asahi-guix/modules:/tmp/r0man-channel/modules:/tmp/sops-guix/modules
+      GUILE_AUTO_COMPILE: fresh
+    steps:
+      - name: Check out the channel
+        uses: actions/checkout@v4
+
+      # Cache the Guix time-machine profiles and channel checkouts across
+      # runs.
+      - name: Guix cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/guix
+          key: guix-cache-${{ inputs.arch }}-${{ hashFiles('guix.scm') }}
+          restore-keys: |
+            guix-cache-${{ inputs.arch }}-
+
+      - name: Install Guix
+        run: ./scripts/install-guix-ci.sh
+
+      - name: Guix version
+        run: guix --version
+
+      - name: Clone cross-channel dependencies
+        run: |
+          git clone --depth 1 https://codeberg.org/asahi-guix/channel.git /tmp/asahi-guix
+          git clone --depth 1 https://github.com/r0man/guix-channel.git /tmp/r0man-channel
+          git clone --depth 1 https://github.com/fishinthecalculator/sops-guix.git /tmp/sops-guix
+
+      - name: Build
+        run: |
+          guix shell -D -f guix.scm --pure \
+            --preserve='^R0MAN_EXTRA_LOAD_PATH$' \
+            --preserve='^GUILE_AUTO_COMPILE$' \
+            -- bash -c '
+              set -e
+              ./bootstrap
+              ./configure
+              make -j"$(nproc)"
+            '
+
+      - name: Unit tests
+        run: |
+          guix shell -D -f guix.scm --pure \
+            --preserve='^R0MAN_EXTRA_LOAD_PATH$' \
+            --preserve='^GUILE_AUTO_COMPILE$' \
+            -- make check
+
+      - name: System tests
+        run: |
+          guix shell -D -f guix.scm --pure \
+            --preserve='^R0MAN_EXTRA_LOAD_PATH$' \
+            --preserve='^GUILE_AUTO_COMPILE$' \
+            -- make check-system

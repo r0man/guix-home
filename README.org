@@ -1,13 +1,28 @@
 * My Guix Home
 
-[[https://github.com/r0man/guix-home/actions/workflows/test.yml][https://github.com/r0man/guix-home/actions/workflows/test.yml/badge.svg]]
-[[https://github.com/r0man/guix-home/actions/workflows/build.yml][https://github.com/r0man/guix-home/actions/workflows/build.yml/badge.svg]]
+[[https://github.com/r0man/guix-home/actions/workflows/check-x86_64.yml][https://github.com/r0man/guix-home/actions/workflows/check-x86_64.yml/badge.svg?branch=main]]
+[[https://github.com/r0man/guix-home/actions/workflows/check-aarch64.yml][https://github.com/r0man/guix-home/actions/workflows/check-aarch64.yml/badge.svg?branch=main]]
 
-[[https://guix.gnu.org/static/blog/img/gnu-guix-a-frogs-dream.jpg]]
+[[https://guix.gnu.org/static/blog/img/guix-ascenso-1.5.svg]]
 
 ** Installation
 
-Configure the Guix channels.
+Add this channel to =~/.config/guix/channels.scm=.
+
+#+begin_src scheme
+  (cons* (channel
+          (name 'r0man-home)
+          (url "https://github.com/r0man/guix-home")
+          (branch "main")
+          (introduction
+           (make-channel-introduction
+            "fdf26126b62dd922620ef3ce922b71180e57f455"
+            (openpgp-fingerprint
+             "D226 A339 D8DF 4481 5DDE  0CA0 3DDA 5252 7D2A C199"))))
+         %default-channels)
+#+end_src
+
+Or configure the channels from a local checkout.
 
 #+begin_src shell
   mkdir -p ~/.config/guix/
