@@ -54,7 +54,7 @@
     (kernel-arguments
      (delete "quiet"
              (append (if (target-aarch64?)
-                         '("console=ttyAMA0")
+                         '("earlycon=pl011,0x9000000" "console=ttyAMA0")
                          '())
                      %default-kernel-arguments)))
     (firmware '())
@@ -67,10 +67,11 @@
                  %base-user-accounts))))
 
 (define %r0man-marionette-qemu-args
-  ;; Required on aarch64 hosts (default qemu-system-aarch64 has no
-  ;; default machine); x86_64 has no 'virt' machine.
+  ;; On aarch64 use the virt machine and a CPU that advertises every
+  ;; feature the active accelerator provides; x86_64 has no 'virt'
+  ;; machine and uses QEMU's defaults.
   (if (target-aarch64?)
-      '("-M" "virt")
+      '("-M" "virt" "-cpu" "max")
       '()))
 
 (define-syntax-rule (r0man-simple-operating-system user-services ...)
