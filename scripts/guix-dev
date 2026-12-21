@@ -1,0 +1,30 @@
+#!/bin/sh
+# Run a command in this channel's development environment using the pinned
+# channels from .guix/channels.scm.
+#
+# Usage: scripts/guix-dev [--] COMMAND [ARG...]
+
+set -eu
+
+if [ "${1:-}" = "--" ]; then
+    shift
+fi
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+channels="$root/.guix/channels.scm"
+
+# Build (or reuse) the time-machine profile containing the pinned channels.
+profile=$(guix time-machine -C "$channels")
+
+# The pulled channels' modules are installed in the Guix profile.  Pass them
+# into the shell so Guile can compile imports such as (asahi guix ...),
+# (r0man guix packages ...), (sops ...), and (nonguix ...).  pre-inst-env
+# puts these paths ahead of the dev shell's own profile modules, which may
+# carry older pinned copies of the same channels.
+modules="$profile/share/guile/site/3.0"
+ccache="$profile/lib/guile/3.0/site-ccache"
+
+exec "$profile/bin/guix" shell -D -f "$root/guix.scm" \
+     -E "R0MAN_EXTRA_LOAD_PATH=$modules" \
+     -E "R0MAN_EXTRA_LOAD_COMPILED_PATH=$ccache" \
+     -- "$@"
