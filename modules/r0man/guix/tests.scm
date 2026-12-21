@@ -10,6 +10,7 @@
   #:use-module (gnu system)
   #:use-module (gnu system file-systems)
   #:use-module (gnu system shadow)
+  #:use-module (guix utils)
   #:export (%r0man-marionette-qemu-args
             %r0man-simple-os
             r0man-simple-operating-system))
@@ -18,9 +19,10 @@
 ;;;
 ;;; Minimal operating system for r0man Guix Home system tests.  Mirrors
 ;;; `(asahi guix tests)`: uses the package-less `u-boot-bootloader`
-;;; placeholder, sets `console=ttyAMA0` so the aarch64 `-M virt` VM
+;;; placeholder, sets `console=ttyAMA0` on aarch64 so the `-M virt` VM
 ;;; produces output, and exports `%r0man-marionette-qemu-args` with
-;;; `-M virt` for the test files to thread through `make-marionette`.
+;;; `-M virt` on aarch64 for the test files to thread through
+;;; `make-marionette`.
 ;;; QEMU's default machine is bypassed by `marionette-operating-system`
 ;;; / `virtual-machine` direct-kernel boot, so no bootloader is ever
 ;;; installed.  Do NOT swap in `m1-operating-system` from
@@ -49,8 +51,12 @@
                           (mount-point "/")
                           (type "ext4"))
                         %base-file-systems))
-    (kernel-arguments (cons "console=ttyAMA0"
-                            (delete "quiet" %default-kernel-arguments)))
+    (kernel-arguments
+     (delete "quiet"
+             (append (if (target-aarch64?)
+                         '("console=ttyAMA0")
+                         '())
+                     %default-kernel-arguments)))
     (firmware '())
 
     (users (cons (user-account
@@ -62,8 +68,10 @@
 
 (define %r0man-marionette-qemu-args
   ;; Required on aarch64 hosts (default qemu-system-aarch64 has no
-  ;; default machine).  Harmless or unused on x86_64.
-  '("-M" "virt"))
+  ;; default machine); x86_64 has no 'virt' machine.
+  (if (target-aarch64?)
+      '("-M" "virt")
+      '()))
 
 (define-syntax-rule (r0man-simple-operating-system user-services ...)
   "Return an operating system that includes USER-SERVICES in addition
